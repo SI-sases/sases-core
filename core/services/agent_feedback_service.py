@@ -10,6 +10,8 @@ def classify(text):
         return "tool_policy"
     # Model/transport failures often contain prompt text with file paths. They
     # must not be mislabeled as path errors.
+    if ("no function named" in low) or ("invalid value for 'tool_call'" in low):
+        return "tool_schema_error"
     if any(k in low for k in (
         "connection error", "connectionerror", "e_approval_required",
         "api key", "model call", "模型调用", "transport", "rate limit",
