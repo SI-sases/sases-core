@@ -24,7 +24,8 @@ def test_http_health_and_tool_list():
     assert "sases_health" in names
     assert "sases_task_create" in names
     assert "sases_session_directives_get" in names
-    assert len(names) == 16
+    assert "sases_process_parts_get" in names
+    assert len(names) == 17
 
 
 def test_http_resource_template():
@@ -35,3 +36,4 @@ def test_http_resource_template():
     })
     assert response.status_code == 200
     assert response.json()["result"]["resourceTemplates"][0]["uriTemplate"] == "sases://runs/{run_id}"
+

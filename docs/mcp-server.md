@@ -58,6 +58,7 @@ sases_version
 sases_feedback_list
 sases_recent_runs
 sases_session_directives_get
+sases_process_parts_get
 sases_approvals_list
 sases_approval_decide
 sases_run_cancel
