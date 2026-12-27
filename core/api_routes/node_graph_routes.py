@@ -87,6 +87,7 @@ class GraphChatBody(BaseModel):
     content: str
     attachments: list | None = None
     references: list | None = None
+    agent_id: str = ""
 
 
 class GraphChatAppendBody(BaseModel):
@@ -446,7 +447,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
              "简单改图直接 graph_get → graph_patch → 回复，不要建 todo，不要读源码。")
     try:
         res = await message_service.send_message(
-            user_id=user_id, conversation_id=int(cid), agent_id="", content=body.content,
+            user_id=user_id, conversation_id=int(cid), agent_id=(body.agent_id or ""), content=body.content,
             quote_content=quote, references=body.references,
             attachments=body.attachments or [], max_steps=16)
         reply = res.get("assistant_reply") or ""
@@ -620,18 +621,24 @@ async def run_graph(graph_uid: str, body: RunBody, user_id: int = Depends(_user)
 
 @router.post("/{graph_uid}/intent")
 async def graph_intent(graph_uid: str, body: IntentBody, user_id: int = Depends(_user)):
-    try:
-        return await node_graph_intent_service.propose(user_id, _sid(user_id), graph_uid, body.request, body.attachments, body.references, body.agent_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="graph not found") from exc
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        import traceback
-        print("[intent] " + traceback.format_exc())
-        raise HTTPException(status_code=502, detail="主 AGI 暂时不可用：" + (str(exc) or type(exc).__name__)[:200]) from exc
+    """Deprecated compatibility alias for the main-owned graph chat pipeline.
+
+    The old intent-only proposal path must not become a second graph writer.
+    Keep the legacy response keys for older callers while running the main AGI
+    handler, including NODE_GAP and explicit-add safety.
+    """
+    result = await graph_chat_main(
+        graph_uid,
+        GraphChatBody(content=body.request or "", attachments=body.attachments,
+                      references=body.references, agent_id=body.agent_id or ""),
+        user_id,
+    )
+    result = dict(result or {})
+    result.setdefault("graph_uid", graph_uid)
+    result["base_version"] = result.get("version")
+    result["usage"] = {}
+    result["legacy_route"] = "/intent"
+    return result
 
 
 async def _execute_ai_graph(user_id: int, sid: str, graph_uid: str, body, g2: dict, ops: list) -> dict:

@@ -1,5 +1,5 @@
 // static/service-worker.js
-const CACHE_NAME = 'sases-cache-v207';
+const CACHE_NAME = 'sases-cache-v208';
 const STATIC_ASSETS = [
   '/static/index.html',
   '/static/offline.html',
