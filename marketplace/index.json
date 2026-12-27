@@ -13,7 +13,7 @@
       "type": "plugin",
       "name": "Example tool",
       "description": "Example stdin/stdout tool plugin.",
-      "url": "https://github.com/SI-sases/sases/tree/main/plugins/example-tool",
+      "url": "https://github.com/SI-sases/sases-core/tree/main/plugins/example-tool",
       "version": "1.0.0"
     },
     {
@@ -21,7 +21,7 @@
       "type": "workflow",
       "name": "Read README",
       "description": "Read the repository README through the tool gateway.",
-      "url": "https://github.com/SI-sases/sases/tree/main/workflows/read-readme",
+      "url": "https://github.com/SI-sases/sases-core/tree/main/workflows/read-readme",
       "version": "1.0.0"
     }
   ]

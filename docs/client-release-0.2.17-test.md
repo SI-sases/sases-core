@@ -5,7 +5,7 @@
 
 ## 下载
 
-https://github.com/SI-sases/sases/releases/tag/v0.2.17-client-test
+https://github.com/SI-sases/sases-core/releases/tag/v0.2.17-client-test
 
 ## 包
 

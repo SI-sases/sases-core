@@ -22,7 +22,7 @@ The goal is simple:
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/SI-sases/sases.git
+git clone https://github.com/SI-sases/sases-core.git
 cd sases/deploy/docker
 ```
 

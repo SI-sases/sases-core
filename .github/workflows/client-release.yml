@@ -28,7 +28,7 @@ jobs:
             --build "${GITHUB_SHA::8}" \
             --out dist/client_update.zip \
             --manifest dist/client_version.json \
-            --base-url "https://github.com/SI-sases/sases/releases/download/${GITHUB_REF_NAME}" \
+            --base-url "https://github.com/SI-sases/sases-core/releases/download/${GITHUB_REF_NAME}" \
             --notes "client ${VERSION} (${GITHUB_SHA::8})"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2

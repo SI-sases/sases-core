@@ -54,7 +54,7 @@ from `pending_approval` to `queued`.
   "payload": {
     "title": "Deploy Your Own AGI",
     "body": "...",
-    "url": "https://github.com/SI-sases/sases",
+    "url": "https://github.com/SI-sases/sases-core",
     "images": []
   }
 }
@@ -175,12 +175,12 @@ platform posts that require login.
 
 ## Reference implementation
 
-- Repository: https://github.com/SI-sases/sases
+- Repository: https://github.com/SI-sases/sases-core
 - HQ module: `core/hq.py`
 - HQ routes: `core/api_routes/hq_routes.py`
 - Local executor: `scripts/hq_executor.py`
 - Cloud browser: `deploy/browser/Dockerfile`
-- Release: https://github.com/SI-sases/sases/releases
+- Release: https://github.com/SI-sases/sases-core/releases
 
 The adapter is intentionally small: one login check, one publish action, one
 receipt. If a platform changes, only that adapter needs to change.

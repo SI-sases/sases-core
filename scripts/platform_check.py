@@ -11,7 +11,7 @@ CDP = os.environ.get("SASES_CDP_URL", "http://127.0.0.1:9222")
 PLATFORMS = {
     "xiaohongshu": "https://creator.xiaohongshu.com/publish/publish",
     "douyin": "https://creator.douyin.com/creator-micro/content/upload",
-    "github": "https://github.com/SI-sases/sases",
+    "github": "https://github.com/SI-sases/sases-core",
     "x": "https://x.com/i88033",
     "tiktok": "https://www.tiktok.com/@sases_ai",
     "blogger": "https://www.blogger.com/u/1/blog/posts/7227324231931786018",

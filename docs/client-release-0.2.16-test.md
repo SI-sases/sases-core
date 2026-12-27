@@ -34,7 +34,7 @@ MIDI 导入表单
 ## 发布地址
 
 ```text
-https://github.com/SI-sases/sases/releases/tag/v0.2.16-client-test
+https://github.com/SI-sases/sases-core/releases/tag/v0.2.16-client-test
 ```
 
 ## 已知限制

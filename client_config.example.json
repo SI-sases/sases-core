@@ -2,7 +2,7 @@
   "node_id": "",
   "role": "local",
   "base_url": "",
-  "update_manifest_url": "https://github.com/SI-sases/sases/releases/latest/download/client_version.json",
+  "update_manifest_url": "https://github.com/SI-sases/sases-core/releases/latest/download/client_version.json",
   "channel": "release",
   "auto_update": true,
   "remote_enabled": false,
