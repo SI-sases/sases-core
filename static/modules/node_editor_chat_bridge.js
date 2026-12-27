@@ -4,11 +4,11 @@
  * module ChatView and mounts a host on #chatBody, then routes
  * chatAdd()/loadChat() message rendering through ChatView.appendMessage().
  *
- * Scope: message rendering, draft quote/attachment chips, and delegated send
- * through the node editor's original intent transport. Retry remains owned by
- * the node editor's retryLastIntent; there is no /messages/stream or queue
- * dock re-fetch in this host. The actual transport is still the node editor
- * intent handler, not ChatView's main-page lifecycle.
+ * Scope: message rendering, draft quote/attachment chips, delegated send,
+ * and the retry button itself (ChatView.attachRetry). The retry callback still
+ * belongs to the node editor's retryLastIntent; there is no /messages/stream or
+ * queue dock re-fetch in this host. The actual transport is still the node
+ * editor intent handler, not ChatView's main-page lifecycle.
  */
 (function () {
   'use strict';
@@ -345,7 +345,7 @@
         var host = view.mountHost({
           container: container,
           scrollEl: container,
-          capabilities: { streaming: false, attachments: true, references: true, retry: false },
+          capabilities: { streaming: false, attachments: true, references: true, retry: true },
           send: function (env) {
             // The node editor's existing intent handler remains the transport
             // owner; ChatView owns the composer draft and invokes this bridge.
@@ -389,8 +389,18 @@
     return state.loading;
   }
 
+  function attachRetry(row, callback) {
+    if (!hostReady()) return false;
+    try {
+      return !!state.view.attachRetry(row, callback);
+    } catch (e) {
+      return false;
+    }
+  }
+
   window.SASESNodeEditorChatBridge = {
     init: init,
+    attachRetry: attachRetry,
     ready: function () {
       if (state.ready) return Promise.resolve(true);
       var p = state.loading || init();
