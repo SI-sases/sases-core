@@ -208,7 +208,7 @@ def run(params):
             loop = asyncio.run(asyncio.wait_for(agent_loop.run(
                 ctx["user_id"], cid, goal, max_steps=_max_steps,
                 run_id=rid, mode="fast",
-                allowed_tool_ids=[x for x in ((params or {}).get("tools") or ((_role or {}).get("tools") if _role else ["file_read", "grep_code", "dir_tree"])) if x in ("file_read", "grep_code", "dir_tree")],
+                allowed_tool_ids=[x for x in ((params or {}).get("tools") or ((_role or {}).get("tools") if _role else ["file_read", "grep_code", "dir_tree", "adapter_list"])) if x in ("file_read", "grep_code", "dir_tree", "adapter_list")],
                 agent_id=agent_id, budget_tokens=_budget_tokens,
             ), timeout=_timeout))
         except asyncio.TimeoutError:
