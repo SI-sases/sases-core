@@ -41,6 +41,31 @@ def test_subagent_roles_are_read_only():
     assert mod._role_spec("unknown") is None
 
 
+def test_child_prompt_and_default_schema_do_not_allow_nested_subagents(monkeypatch):
+    import core.db as db
+    from core.services.agent_loop import _role_identity, _tool_schemas
+
+    class _Cur:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, *args):
+            return self
+
+        def fetchone(self):
+            return {"role": "child", "parent_run_id": 1}
+
+    monkeypatch.setattr(db, "db_cursor", lambda commit=False: _Cur())
+    assert "不要调度其他子 AGI" in _role_identity(7)
+    names = {x["function"]["name"] for x in _tool_schemas(
+        allowed_tool_ids=["file_read", "grep_code", "dir_tree", "adapter_list"],
+        profile="sub")}
+    assert "subagent" not in names
+
+
 def test_child_step_and_token_budget_is_role_bounded():
     assert mod._step_budget({}, None) == (8, 120000)
     assert mod._step_budget({}, "code_reviewer") == (12, 180000)
