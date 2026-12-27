@@ -278,6 +278,7 @@ let graph=null, catalog=[], results={}, selectedId=null, selectedIds=new Set(), 
 const cam={x:0,y:0,k:1};
 let connectMode=false, pendingFrom=null, pendingFromPort=null;
 const NS='http://www.w3.org/2000/svg';
+window.SASESNodeEditorChatContext={getGraph:function(){return graph;},api:api};
 function el(tag,attrs={}){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
 function toast(msg,type){const h=document.getElementById('toastHost');if(!h)return;const d=document.createElement('div');d.className='toast '+(type||'info');d.textContent=String(msg||'');h.appendChild(d);setTimeout(function(){d.classList.add('out');setTimeout(function(){d.remove();},250);},2800);}
 function say(s){statusEl.textContent=s;const m=String(s||'');if(/失败|错误|不可用|冲突/.test(m))toast(m,'error');else if(/成功|已保存|已应用|已选择|已取消|已上传/.test(m))toast(m,'success');}
@@ -300,26 +301,6 @@ async function persistChat(role,text,attachments,quote){
  }catch(e){}
 }
 
-async function loadChat(){
- if(!graph)return;
- try{
-  const body=document.getElementById('chatBody');body.innerHTML='';chatUnread=0;let rows=[];
-  if(graph.conversation_id){const r=await api('GET','/messages/conversations/'+graph.conversation_id+'/messages?limit=100');rows=r.messages||[];rows=rows.map(m=>({role:(m.sender==='user'?'user':'assistant'),content:m.content||'',attachments:m.attachments||[],references:m.references||[]}));}
-  else{const r=await api('GET','/node-graphs/'+graph.graph_uid+'/chat');rows=(r.messages||[]).map(m=>({role:m.role,content:m.content,attachments:m.attachments||[],references:m.references||[]}));}
-  rows.forEach(m=>{const refs=(m.references||[]).map(q=>({id:q.id,title:q.title,kind:q.type==='text'?'text':'',type:q.type,config:q.config,result:q.result}));chatAdd(m.role,m.content,m.attachments||[],refs,false);});
-  const c=document.getElementById('chatCount');if(c)c.textContent=String(body.children.length);const u=document.getElementById('chatUnread');if(u)u.textContent='0';document.getElementById('chatToggle').classList.remove('has-unread');
- }catch(e){}
-}
-function chatAdd(role,text,attachments,quote,persist){
- const body=document.getElementById('chatBody');if(!body)return;
- const _refs=Array.isArray(quote)?quote:(quote?[quote]:[]);
- const row=window.SasesChatMessage.render(role,text,{references:_refs,attachments:attachments||[],onQuote:function(){chatRefs.push({id:'msg',kind:'text',title:String(text||'').slice(0,300)});renderQuote();document.getElementById('cmd').focus();}});
- body.appendChild(row);body.scrollTop=body.scrollHeight;
- const n=body.children.length;const c=document.getElementById('chatCount');if(c)c.textContent=String(n);
- if(role!=='system'&&document.getElementById('chatPanel').hidden){chatUnread++;const u=document.getElementById('chatUnread');if(u)u.textContent=String(chatUnread);document.getElementById('chatToggle').classList.add('has-unread');}
- if(persist!==false&&(role==='user'||role==='assistant'))persistChat(role,text,attachments,quote);
- return row;
-}
 function chatOpen(){const p=document.getElementById('chatPanel');if(!p)return;p.hidden=false;if(typeof FloatingPanels!=='undefined')FloatingPanels.open('chat');chatUnread=0;const u=document.getElementById('chatUnread');if(u)u.textContent='0';document.getElementById('chatToggle').classList.remove('has-unread');const b=document.getElementById('chatBody');if(b)b.scrollTop=b.scrollHeight;}
 function chatClose(){const p=document.getElementById('chatPanel');if(p)p.hidden=true;if(typeof FloatingPanels!=='undefined')FloatingPanels.close('chat');}
 let chatAttachments=[];

@@ -14,6 +14,7 @@
   var state = {
     enabled: false,
     ready: false,
+    installed: false,
     view: null,
     host: null,
     origChatAdd: null,
@@ -188,30 +189,79 @@
     return row;
   }
 
-  // ---- wrapped loadChat ----
+  // ---- wrapped/owned loadChat ----
+  function _loadBridgeChat() {
+    var ctx = window.SASESNodeEditorChatContext;
+    if (!ctx || typeof ctx.getGraph !== 'function' || typeof ctx.api !== 'function') {
+      return Promise.resolve();
+    }
+    var graph = ctx.getGraph();
+    if (!graph) return Promise.resolve();
+    var request;
+    if (graph.conversation_id) {
+      request = ctx.api('GET', '/messages/conversations/' + graph.conversation_id + '/messages?limit=100')
+        .then(function (r) {
+          return (r.messages || []).map(function (m) {
+            return {
+              role: m.sender === 'user' ? 'user' : 'assistant',
+              content: m.content || '',
+              attachments: m.attachments || [],
+              references: m.references || [],
+            };
+          });
+        });
+    } else {
+      request = ctx.api('GET', '/node-graphs/' + graph.graph_uid + '/chat')
+        .then(function (r) {
+          return (r.messages || []).map(function (m) {
+            return {
+              role: m.role, content: m.content,
+              attachments: m.attachments || [], references: m.references || [],
+            };
+          });
+        });
+    }
+    return request.then(function (rows) {
+      rows.forEach(function (m) {
+        var refs = (m.references || []).map(function (q) {
+          return {
+            id: q.id, title: q.title, kind: q.type === 'text' ? 'text' : '',
+            type: q.type, config: q.config, result: q.result,
+          };
+        });
+        bridgedChatAdd(m.role, m.content, m.attachments || [], refs, false);
+      });
+      scrollToBottom();
+      updateCount();
+    }).catch(function () {});
+  }
+
   function bridgedLoadChat() {
     if (!hostReady()) return Promise.resolve();
-    // Clear host message list BEFORE the original loadChat runs so stale
-    // graph/conversation messages cannot linger.
+    // Clear host message list BEFORE loading so stale graph/conversation
+    // messages cannot linger.
     clearHostMessages();
     var self = this;
     var args = arguments;
-    var p;
-    try {
-      p = state.origLoadChat.apply(self, args);
-    } catch (e) {
-      return Promise.reject(e);
+    if (typeof state.origLoadChat === 'function') {
+      var p;
+      try {
+        p = state.origLoadChat.apply(self, args);
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      if (p && typeof p.then === 'function') {
+        return p.then(function (res) {
+          scrollToBottom();
+          updateCount();
+          return res;
+        });
+      }
+      scrollToBottom();
+      updateCount();
+      return p;
     }
-    if (p && typeof p.then === 'function') {
-      return p.then(function (res) {
-        scrollToBottom();
-        updateCount();
-        return res;
-      });
-    }
-    scrollToBottom();
-    updateCount();
-    return p;
+    return _loadBridgeChat().then(function () { scrollToBottom(); updateCount(); });
   }
 
   async function bridgedSendClick() {
@@ -243,10 +293,10 @@
   }
 
   function installWrappers() {
-    if (state.origChatAdd) return;
-    if (typeof window.chatAdd !== 'function' || typeof window.loadChat !== 'function') return;
-    state.origChatAdd = window.chatAdd;
-    state.origLoadChat = window.loadChat;
+    if (state.installed) return;
+    state.installed = true;
+    state.origChatAdd = typeof window.chatAdd === 'function' ? window.chatAdd : null;
+    state.origLoadChat = typeof window.loadChat === 'function' ? window.loadChat : null;
     state.origRenderQuote = typeof window.renderQuote === 'function' ? window.renderQuote : null;
     state.origRenderAttachBar = typeof window.renderAttachBar === 'function' ? window.renderAttachBar : null;
     window.chatAdd = bridgedChatAdd;
@@ -263,7 +313,9 @@
 
   function uninstallWrappers() {
     if (state.origChatAdd) window.chatAdd = state.origChatAdd;
+    else { try { delete window.chatAdd; } catch (e) { window.chatAdd = undefined; } }
     if (state.origLoadChat) window.loadChat = state.origLoadChat;
+    else { try { delete window.loadChat; } catch (e) { window.loadChat = undefined; } }
     if (state.origRenderQuote) window.renderQuote = state.origRenderQuote;
     if (state.origRenderAttachBar) window.renderAttachBar = state.origRenderAttachBar;
     if (state.sendButton && state.origSendClick) state.sendButton.onclick = state.origSendClick;
@@ -271,9 +323,6 @@
 
   function init() {
     if (state.enabled || state.loading) return state.loading;
-    if (typeof window.chatAdd !== 'function' || typeof window.loadChat !== 'function') {
-      return Promise.resolve(false);
-    }
     var container = getBody();
     if (!container) return Promise.resolve(false);
 
