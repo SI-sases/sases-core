@@ -5,6 +5,7 @@ can inspect, the UI can display, and future node-authoring work can consume.
 """
 from __future__ import annotations
 
+import hashlib
 import time
 
 from core.db import db_cursor
@@ -51,9 +52,26 @@ def record(owner_sases_id: str, graph_uid: str, message: str,
              "open", now, now),
         )
         row_id = cur.lastrowid
+    feedback_id = 0
+    try:
+        from . import feedback_inbox_service
+        digest = hashlib.sha1(
+            (str(owner_sases_id) + ":" + str(graph_uid) + ":" + text).encode("utf-8")
+        ).hexdigest()[:16]
+        feedback_id = feedback_inbox_service.add(
+            conversation_id=conversation_id,
+            source="node_graph",
+            severity="P1",
+            title="节点缺口：" + str(graph_uid),
+            body=text[:4000],
+            dedupe_key="node_gap:" + str(owner_sases_id) + ":" + str(graph_uid) + ":" + digest,
+        )
+    except Exception as exc:
+        print("[node-gap] feedback failed: " + str(exc))
     return {"id": row_id, "owner_sases_id": owner_sases_id, "graph_uid": graph_uid,
             "conversation_id": conversation_id, "message": text[:4000],
             "requirement": str(requirement or "")[:2000], "error_code": str(error_code or "NODE_GAP"),
+            "feedback_id": feedback_id,
             "status": "open", "created_at": now, "updated_at": now}
 
 

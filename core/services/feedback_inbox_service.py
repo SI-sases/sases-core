@@ -66,7 +66,14 @@ def add(conversation_id=None, source="agent", severity="P2", title="", body="",
              str(severity or "P2"), str(title or "反馈")[:300], str(body or "")[:4000],
              str(dedupe_key or ""), now),
         )
-        return int(cur.lastrowid or 0)
+        row_id = int(cur.lastrowid or 0)
+        if not row_id and dedupe_key:
+            row = cur.execute(
+                "SELECT id FROM feedback_inbox WHERE dedupe_key=?",
+                (str(dedupe_key),),
+            ).fetchone()
+            row_id = int(row[0]) if row else 0
+        return row_id
 
 
 def pending(conversation_id=None, limit=20) -> list[dict]:
