@@ -469,7 +469,8 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             try:
                 from ..services import node_gap_service
                 gap = node_gap_service.record(
-                    _sid(user_id), graph_uid, reply, conversation_id=int(cid))
+                    _sid(user_id), graph_uid, reply, conversation_id=int(cid),
+                    requirement=body.content)
             except Exception as exc:
                 print("[graph-chat] node gap persist failed: " + str(exc))
             return {"conversation_id": int(cid), "reply": reply, "user_message": body.content,

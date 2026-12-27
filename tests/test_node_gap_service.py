@@ -17,6 +17,16 @@ def test_record_and_list_open_gap(tmp_path, monkeypatch):
     assert rows[0]["message"] == "缺少所需节点"
 
 
+def test_gap_keeps_user_request_and_separates_different_requests(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    a = node_gap_service.record("owner", "g1", "缺少所需节点", requirement="添加立方体")
+    b = node_gap_service.record("owner", "g1", "缺少所需节点", requirement="添加音乐节点")
+    assert a["requirement"] == "添加立方体"
+    assert b["feedback_id"] != a["feedback_id"]
+    rows = node_gap_service.list_open("owner", "g1")
+    assert {r["requirement"] for r in rows} == {"添加立方体", "添加音乐节点"}
+
+
 def test_gap_creates_deduped_feedback(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
     first = node_gap_service.record("owner", "g1", "缺少所需节点", conversation_id=7)

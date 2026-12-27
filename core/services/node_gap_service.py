@@ -64,15 +64,17 @@ def record(owner_sases_id: str, graph_uid: str, message: str,
     feedback_id = 0
     try:
         from . import feedback_inbox_service
+        requirement_text = str(requirement or "").strip()
         digest = hashlib.sha1(
-            (str(owner_sases_id) + ":" + str(graph_uid) + ":" + text).encode("utf-8")
+            (str(owner_sases_id) + ":" + str(graph_uid) + ":" + requirement_text + ":" + text).encode("utf-8")
         ).hexdigest()[:16]
+        feedback_body = (requirement_text + "\n" + text).strip() if requirement_text else text
         feedback_id = feedback_inbox_service.add(
             conversation_id=conversation_id,
             source="node_graph",
             severity="P1",
             title="节点缺口：" + str(graph_uid),
-            body=text[:4000],
+            body=feedback_body[:4000],
             dedupe_key="node_gap:" + str(owner_sases_id) + ":" + str(graph_uid) + ":" + digest,
         )
     except Exception as exc:
