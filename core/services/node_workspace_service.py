@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import time
 import zipfile
 from pathlib import Path
@@ -484,7 +485,101 @@ def publish_preflight(sases_id: str, graph_uid: str, graph: dict) -> dict:
     }
 
 
-def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0) -> dict:
+def _ensure_publish_attempt_table() -> None:
+    from core.db import db_cursor
+    with db_cursor(commit=True) as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS node_publish_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_sases_id TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                graph_uid TEXT NOT NULL,
+                graph_version INTEGER NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'started',
+                result_json TEXT NOT NULL DEFAULT '{}',
+                error TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(owner_sases_id, idempotency_key)
+            )
+        """)
+
+
+def _get_publish_attempt(sases_id: str, idempotency_key: str) -> dict:
+    from core.db import db_cursor
+    with db_cursor() as cur:
+        row = cur.execute(
+            "SELECT * FROM node_publish_attempts WHERE owner_sases_id=? AND idempotency_key=?",
+            (sases_id, idempotency_key),
+        ).fetchone()
+        return dict(row) if row else {}
+
+
+def _begin_publish_attempt(sases_id: str, idempotency_key: str, graph_uid: str, graph_version: int) -> int:
+    from core.db import db_cursor
+    now = time.strftime("%Y-%m-%dT%H:%M:%S")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "INSERT INTO node_publish_attempts(owner_sases_id,idempotency_key,graph_uid,"
+            "graph_version,status,result_json,error,created_at,updated_at) "
+            "VALUES(?,?,?,?,'started','{}','',?,?)",
+            (sases_id, idempotency_key, graph_uid, int(graph_version), now, now),
+        )
+        return int(cur.lastrowid)
+
+
+def _finish_publish_attempt(attempt_id: int, status: str, result: dict | None = None, error: str = "") -> None:
+    from core.db import db_cursor
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "UPDATE node_publish_attempts SET status=?,result_json=?,error=?,updated_at=? WHERE id=?",
+            (status, json.dumps(result or {}, ensure_ascii=False), str(error)[:2000],
+             time.strftime("%Y-%m-%dT%H:%M:%S"), int(attempt_id)),
+        )
+
+
+def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1,
+                  visibility: str = "public", allowed_callers: list[str] | None = None,
+                  node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0,
+                  idempotency_key: str = "") -> dict:
+    """Publish with an optional per-owner idempotency key.
+
+    A completed key replays the stored result. A started/failed key is not
+    retried implicitly; callers must use a new key after reviewing the previous
+    outcome. A key is scoped to the owner, not to a single graph version.
+    """
+    _ensure_manifest_table()
+    _ensure_publish_attempt_table()
+    key = str(idempotency_key or "").strip()
+    if not key:
+        return _publish_graph_impl(
+            sases_id, graph_uid, graph, name, version, visibility, allowed_callers,
+            node_kind, stake_credits, price)
+    existing = _get_publish_attempt(sases_id, key)
+    if existing:
+        if existing.get("status") == "completed":
+            result = json.loads(existing.get("result_json") or "{}")
+            result["idempotent_replay"] = True
+            result["idempotency_key"] = key
+            return result
+        raise ValueError("publish attempt already in progress or failed; use a new idempotency_key")
+    try:
+        attempt_id = _begin_publish_attempt(sases_id, key, graph_uid, int(version))
+    except sqlite3.IntegrityError as exc:
+        raise ValueError("publish attempt already exists for this idempotency_key") from exc
+    try:
+        result = _publish_graph_impl(
+            sases_id, graph_uid, graph, name, version, visibility, allowed_callers,
+            node_kind, stake_credits, price)
+    except Exception as exc:
+        _finish_publish_attempt(attempt_id, "failed", error=str(exc))
+        raise
+    _finish_publish_attempt(attempt_id, "completed", result=result)
+    result["idempotency_key"] = key
+    return result
+
+
+def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0) -> dict:
     _ensure_manifest_table()
     _require_publish_ready(sases_id, graph_uid, graph)
     node_uid = "u." + sases_id + "." + graph_uid

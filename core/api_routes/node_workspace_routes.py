@@ -47,6 +47,7 @@ class PublishBody(BaseModel):
     node_kind: str = "user"
     stake_credits: float = 0.0
     price: float = 0.0
+    idempotency_key: str = ""
 
 
 class InvokeBody(BaseModel):
@@ -216,7 +217,7 @@ async def publish_graph(graph_uid: str, body: PublishBody | None = None, user_id
             sid, graph_uid, g.get("graph") or {}, g.get("name") or "", int(g.get("version") or 1),
             (body.visibility if body else "public"), (body.allowed_callers if body else []),
             (body.node_kind if body else "user"), (body.stake_credits if body else 0.0),
-            (body.price if body else 0.0))
+            (body.price if body else 0.0), (body.idempotency_key if body else ""))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
