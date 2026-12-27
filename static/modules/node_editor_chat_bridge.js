@@ -20,6 +20,8 @@
     origLoadChat: null,
     origRenderQuote: null,
     origRenderAttachBar: null,
+    origSendClick: null,
+    sendButton: null,
     loading: null,
   };
 
@@ -202,6 +204,23 @@
     return p;
   }
 
+  async function bridgedSendClick() {
+    if (!hostReady() || typeof state.origSendClick !== 'function') {
+      return state.origSendClick ? state.origSendClick.apply(this, arguments) : undefined;
+    }
+    var cmd = document.getElementById('cmd');
+    var text = cmd ? String(cmd.value || '').trim() : '';
+    // Keep ChatView draft state in sync with the node editor's arrays at the
+    // moment of send. The original intent handler remains the transport owner.
+    if (state.view && typeof state.view.setDraftReferences === 'function') {
+      state.view.setDraftReferences(getChatRefs() || []);
+    }
+    if (state.view && typeof state.view.setDraftAttachments === 'function') {
+      state.view.setDraftAttachments(getChatAttachments() || []);
+    }
+    return state.view.sendDraft(text);
+  }
+
   function bridgedRenderQuote() {
     if (!hostReady()) {
       return state.origRenderQuote ? state.origRenderQuote.apply(this, arguments) : undefined;
@@ -230,6 +249,12 @@
     window.loadChat = bridgedLoadChat;
     if (state.origRenderQuote) window.renderQuote = bridgedRenderQuote;
     if (state.origRenderAttachBar) window.renderAttachBar = bridgedRenderAttachBar;
+    var sendButton = document.getElementById('send');
+    if (sendButton && typeof sendButton.onclick === 'function') {
+      state.sendButton = sendButton;
+      state.origSendClick = sendButton.onclick;
+      sendButton.onclick = bridgedSendClick;
+    }
   }
 
   function uninstallWrappers() {
@@ -237,6 +262,7 @@
     if (state.origLoadChat) window.loadChat = state.origLoadChat;
     if (state.origRenderQuote) window.renderQuote = state.origRenderQuote;
     if (state.origRenderAttachBar) window.renderAttachBar = state.origRenderAttachBar;
+    if (state.sendButton && state.origSendClick) state.sendButton.onclick = state.origSendClick;
   }
 
   function init() {
@@ -265,6 +291,18 @@
           container: container,
           scrollEl: container,
           capabilities: { streaming: false, attachments: true, references: true, retry: false },
+          send: function (env) {
+            // The node editor's existing intent handler remains the transport
+            // owner; ChatView owns the composer draft and invokes this bridge.
+            var cmd = document.getElementById('cmd');
+            if (cmd) cmd.value = String((env && env.content) || '');
+            setChatRefs((env && env.references) || []);
+            setChatAttachments((env && env.attachments) || []);
+            if (typeof state.origSendClick === 'function') {
+              return state.origSendClick.call(document.getElementById('send'));
+            }
+            return null;
+          },
           quoteBars: quoteBars,
           attachBars: attachBars,
           onReferencesChange: function (refs) {
