@@ -13,6 +13,17 @@ _NODE_GAP_RE = re.compile(
 )
 
 
+_EXPLICIT_ADD_RE = re.compile(
+    r"(?:^|[，。；\s])(?:请|帮我|给我|麻烦)?\s*(?:添加|加一个|加入|插入|新增|新建|创建)\s*(?:一个|个)?",
+    re.I,
+)
+
+
+def is_explicit_add_request(text: str) -> bool:
+    """Only explicit add commands may use keyword auto-patch fallback."""
+    return bool(_EXPLICIT_ADD_RE.search(str(text or "")))
+
+
 def is_node_gap_text(text: str) -> bool:
     """Detect an explicit missing-node/capability answer from the main AGI."""
     return bool(_NODE_GAP_RE.search(str(text or "")))

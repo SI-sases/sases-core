@@ -468,7 +468,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
                     "run_id": res.get("run_id") or "", "status": "blocked",
                     "error_code": "NODE_GAP", "ops": [],
                     "graph_changed": changed, "version": g2.get("version")}
-        if not changed:
+        if not changed and node_chat_service.is_explicit_add_request(body.content):
             _fallback_type = ""
             _text = body.content.lower()
             for _keys, _ntype in (

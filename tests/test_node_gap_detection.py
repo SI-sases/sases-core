@@ -1,4 +1,11 @@
-from core.services.node_chat_service import is_node_gap_text
+from core.services.node_chat_service import is_explicit_add_request, is_node_gap_text
+
+
+def test_explicit_add_request_is_detected():
+    assert is_explicit_add_request("请添加一个立方体节点")
+    assert is_explicit_add_request("帮我加入音乐乐谱节点")
+    assert not is_explicit_add_request("怎么添加节点")
+    assert not is_explicit_add_request("我想要一个立方体效果")
 
 
 def test_node_gap_detection_chinese_and_protocol():
