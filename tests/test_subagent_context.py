@@ -39,3 +39,12 @@ def test_subagent_roles_are_read_only():
     assert mod._role_spec("log_analyst")["tools"] == ["file_read", "grep_code", "dir_tree"]
     assert mod._role_spec("code_reviewer") is not None
     assert mod._role_spec("unknown") is None
+
+
+def test_child_tool_grant_is_explicit_and_read_only():
+    assert mod._child_tool_grant(None, None) == [
+        "file_read", "grep_code", "dir_tree", "adapter_list"]
+    granted = mod._child_tool_grant(
+        {"tools": ["mobile.get_state", "web.fetch", "file_write", "screen_agent"]}, None)
+    assert granted == ["mobile_get_state", "web_fetch"]
+    assert mod._child_tool_grant({"tools": ["file_read"]}, None) == ["file_read"]

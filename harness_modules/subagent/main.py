@@ -31,6 +31,31 @@ ROLE_SPECS = {
 # A read-only review of a real source file needs more than the old four-step
 # default. Keep the limits bounded, but let roles and the parent task choose
 # within a safe ceiling.
+DEFAULT_CHILD_TOOLS = ["file_read", "grep_code", "dir_tree", "adapter_list"]
+# Parent may explicitly grant additional observation capabilities, but never
+# write/destructive tools. Dot-form capability names are normalized here.
+READ_ONLY_CHILD_TOOLS = {
+    "file_read", "grep_code", "dir_tree", "adapter_list",
+    "web_fetch", "mobile_get_state", "mobile_get_ui", "mobile_screenshot",
+    "mobile_wait_for", "screen_capture", "screen_vision", "search_tools",
+    "read_user_doc",
+}
+
+
+def _child_tool_grant(params, role):
+    requested = (params or {}).get("tools")
+    if not requested:
+        requested = (role or {}).get("tools") if role else DEFAULT_CHILD_TOOLS
+    if isinstance(requested, str):
+        requested = [requested]
+    out = []
+    for item in requested or []:
+        name = str(item or "").strip().replace(".", "_")
+        if name in READ_ONLY_CHILD_TOOLS and name not in out:
+            out.append(name)
+    return out
+
+
 ROLE_MAX_STEPS = {
     "log_analyst": 8,
     "code_reviewer": 12,
@@ -208,7 +233,7 @@ def run(params):
             loop = asyncio.run(asyncio.wait_for(agent_loop.run(
                 ctx["user_id"], cid, goal, max_steps=_max_steps,
                 run_id=rid, mode="fast",
-                allowed_tool_ids=[x for x in ((params or {}).get("tools") or ((_role or {}).get("tools") if _role else ["file_read", "grep_code", "dir_tree", "adapter_list"])) if x in ("file_read", "grep_code", "dir_tree", "adapter_list")],
+                allowed_tool_ids=_child_tool_grant(params, _role),
                 agent_id=agent_id, budget_tokens=_budget_tokens,
             ), timeout=_timeout))
         except asyncio.TimeoutError:
