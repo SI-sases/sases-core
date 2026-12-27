@@ -196,6 +196,15 @@ async def reject_review(node_uid: str, request: Request, body: ReviewBody | None
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/graphs/{graph_uid}/publish-preflight")
+async def publish_preflight(graph_uid: str, user_id: int = Depends(_user)):
+    sid = _sid(user_id)
+    g = node_graph_service.get_graph(sid, graph_uid)
+    if not g:
+        raise HTTPException(status_code=404, detail="graph not found")
+    return node_workspace_service.publish_preflight(sid, graph_uid, g.get("graph") or {})
+
+
 @router.post("/graphs/{graph_uid}/publish")
 async def publish_graph(graph_uid: str, body: PublishBody | None = None, user_id: int = Depends(_user)):
     sid = _sid(user_id)

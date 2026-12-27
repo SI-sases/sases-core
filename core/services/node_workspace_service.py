@@ -448,6 +448,42 @@ def review_node(node_uid: str, action: str, reviewer_sases_id: str, note: str = 
     raise ValueError("invalid review action")
 
 
+def publish_preflight(sases_id: str, graph_uid: str, graph: dict) -> dict:
+    """Read-only publish readiness check. Never writes manifests, stakes or reviews."""
+    blockers = []
+    try:
+        _require_publish_ready(sases_id, graph_uid, graph)
+    except ValueError as exc:
+        blockers.append(str(exc))
+    latest = {}
+    try:
+        from core.db import db_cursor
+        with db_cursor() as cur:
+            row = cur.execute("SELECT id FROM users WHERE sases_id=?", (sases_id,)).fetchone()
+            if row and cur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='node_graph_runs'").fetchone():
+                r = cur.execute(
+                    "SELECT run_id,status,created_at,finished_at FROM node_graph_runs "
+                    "WHERE user_id=? AND graph_uid=? ORDER BY id DESC LIMIT 1",
+                    (int(row["id"]), graph_uid),
+                ).fetchone()
+                if r:
+                    latest = dict(r)
+    except Exception as exc:
+        blockers.append("publish state unavailable: " + str(exc)[:200])
+    try:
+        digest = hashlib.sha256(json.dumps(graph or {}, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+    except Exception:
+        digest = ""
+    return {
+        "ok": not blockers,
+        "graph_uid": graph_uid,
+        "graph_version": int(graph.get("version") or 1) if isinstance(graph, dict) else 1,
+        "latest_run": latest,
+        "blockers": blockers,
+        "content_hash": digest,
+    }
+
+
 def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0) -> dict:
     _ensure_manifest_table()
     _require_publish_ready(sases_id, graph_uid, graph)
