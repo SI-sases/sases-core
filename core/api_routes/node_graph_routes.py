@@ -464,9 +464,16 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
         g2 = node_graph_service.get_graph(_sid(user_id), graph_uid) or g
         changed = int(g2.get("version") or 0) != int(before_version or 0)
         if node_chat_service.is_node_gap_text(reply):
+            gap = None
+            try:
+                from ..services import node_gap_service
+                gap = node_gap_service.record(
+                    _sid(user_id), graph_uid, reply, conversation_id=int(cid))
+            except Exception as exc:
+                print("[graph-chat] node gap persist failed: " + str(exc))
             return {"conversation_id": int(cid), "reply": reply, "user_message": body.content,
                     "run_id": res.get("run_id") or "", "status": "blocked",
-                    "error_code": "NODE_GAP", "ops": [],
+                    "error_code": "NODE_GAP", "node_gap": gap, "ops": [],
                     "graph_changed": changed, "version": g2.get("version")}
         if not changed and node_chat_service.is_explicit_add_request(body.content):
             _fallback_type = ""
@@ -543,6 +550,16 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
     except Exception as exc:
         import traceback; print("[graph-chat] " + traceback.format_exc())
         raise HTTPException(status_code=502, detail="主 AGI 暂时不可用：" + (str(exc) or type(exc).__name__)) from exc
+
+
+@router.get("/{graph_uid}/node-gaps")
+async def graph_node_gaps(graph_uid: str, limit: int = Query(20, ge=1, le=100),
+                           user_id: int = Depends(_user)):
+    g = node_graph_service.get_graph(_sid(user_id), graph_uid)
+    if not g:
+        raise HTTPException(status_code=404, detail="graph not found")
+    from ..services import node_gap_service
+    return {"node_gaps": node_gap_service.list_open(_sid(user_id), graph_uid, limit=limit)}
 
 
 @router.post("/image-preview")
