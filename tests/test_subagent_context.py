@@ -41,6 +41,13 @@ def test_subagent_roles_are_read_only():
     assert mod._role_spec("unknown") is None
 
 
+def test_child_step_and_token_budget_is_role_bounded():
+    assert mod._step_budget({}, None) == (8, 120000)
+    assert mod._step_budget({}, "code_reviewer") == (12, 180000)
+    assert mod._step_budget({}, "tester") == (10, 150000)
+    assert mod._step_budget({"max_steps": 100}, "tester")[0] == mod.HARD_MAX_STEPS
+
+
 def test_child_tool_grant_is_explicit_and_read_only():
     assert mod._child_tool_grant(None, None) == [
         "file_read", "grep_code", "dir_tree", "adapter_list"]
