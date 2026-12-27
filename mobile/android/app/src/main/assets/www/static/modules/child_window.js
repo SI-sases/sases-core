@@ -426,12 +426,17 @@ export async function refreshChildWindow() {
       getJSON('/agi/observability/agents').catch(() => ({ agents: [] })),
       getJSON('/agi/backlog').catch(() => ({ backlog: [] }))
     ]);
-    state.agents = agents.agents || [];
-    state.tasks = tasks.tasks || [];
-    state.approvals = approvals.approvals || [];
+    const currentAgent = window.chatState && window.chatState.agentId;
+    const mainScope = !currentAgent || currentAgent === '__main_agi__';
+    // The /agi/* lists are the legacy main-AGI control plane.  A custom agent
+    // chat must show only its own runtime children, otherwise an old queued
+    // "[待处理反馈]" main-AGI agent appears as if it belonged to this chat.
+    state.agents = mainScope ? (agents.agents || []) : [];
+    state.tasks = mainScope ? (tasks.tasks || []) : [];
+    state.approvals = mainScope ? (approvals.approvals || []) : [];
     state.localWorker = (local.workers || [])[0] || null;
-    state.overview = overview.agents || [];
-    state.backlog = backlog.backlog || [];
+    state.overview = mainScope ? (overview.agents || []) : [];
+    state.backlog = mainScope ? (backlog.backlog || []) : [];
     state.runtimeChildren = [];
     try {
       const cid = chatSessionStore.activeCid;

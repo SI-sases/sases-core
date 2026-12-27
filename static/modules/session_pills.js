@@ -268,18 +268,34 @@ import { t } from './i18n.js';
   }
 
   function renderPerms() {
-    let p = { web: false, write: false, schedule: true };
+    let p = { web: false, write: false, schedule: true, full_access: false };
     try { p = Object.assign(p, JSON.parse(localStorage.getItem('sases_perms_v1') || '{}')); } catch (e) {}
     const row = (k, label, desc) => '<div class="sp-perm"><div><div class="sp-name">' + label +
       '</div><div class="sp-sub">' + desc + '</div></div><input type="checkbox" data-perm="' + k + '" ' + (p[k] ? 'checked' : '') + '></div>';
     panel.innerHTML = '<div class="sp-title">' + t('sp_perms') + '</div>' +
+      row('full_access', t('sp_full'), t('sp_full_desc')) +
       row('web', t('sp_web'), t('sp_web_desc')) +
       row('write', t('sp_write'), t('sp_write_desc')) +
       row('schedule', t('sp_schedule'), t('sp_schedule_desc'));
     panel.querySelectorAll('[data-perm]').forEach(function (el) {
       el.onchange = function () {
-        p[el.getAttribute('data-perm')] = el.checked;
+        const key = el.getAttribute('data-perm');
+        p[key] = el.checked;
+        if (key === 'full_access' && el.checked) {
+          p.web = true;
+          p.write = true;
+          p.schedule = true;
+        }
+        if (key === 'full_access' && !el.checked) {
+          p.web = false;
+          p.write = false;
+          p.schedule = true;
+        }
+        if (key !== 'full_access' && !el.checked) {
+          p.full_access = false;
+        }
         localStorage.setItem('sases_perms_v1', JSON.stringify(p));
+        renderPerms();
       };
     });
   }

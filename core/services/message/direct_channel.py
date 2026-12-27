@@ -35,6 +35,30 @@ def _extract_abs_path(content: str) -> str:
     return m.group(1).strip().rstrip(" 的里面中路径文件")
 
 
+_COMPLEX_LOCAL_WORDS = (
+    "结合", "方案", "推广", "分析", "为什么", "怎么", "如何", "总结",
+    "设计", "规划", "优化", "排查", "修复", "图片", "附件", "然后",
+    "最后", "给我", "要求", "解释", "原因", "计划",
+)
+
+
+def is_complex_local_path(content: str) -> bool:
+    """True when a path is only context for a multi-step/question task.
+
+    A message containing a path must not be reduced to dir_tree just because
+    one absolute path exists.  Complex questions, multiple paths and image
+    requests must go through the agent runtime.
+    """
+    raw = str(content or "")
+    if not _extract_abs_path(raw):
+        return False
+    clean = _URL_RE.sub(" ", raw)
+    paths = [m.strip() for m in _WIN_ABS_RE.findall(clean) if m.strip()]
+    if len(paths) > 1:
+        return True
+    return any(k in raw for k in _COMPLEX_LOCAL_WORDS)
+
+
 def _line_no(content: str):
     m = re.search(r"第\s*(\d+)\s*行", content or "")
     return int(m.group(1)) if m else None
@@ -65,6 +89,8 @@ def local_path_intent(content: str):
             return {"direct": True, "tool": "answer",
                     "params": {"text": "目录已存在，但你没有给文件名。请补充完整文件路径，例如 " + path + "/cdk.sh"}}
         return {"direct": True, "tool": "file_write", "params": {"file_path": path, "content": _body}}
+    if is_complex_local_path(content):
+        return None
     line = _line_no(content)
     if os.path.isdir(path):
         if line:
@@ -365,6 +391,8 @@ async def try_direct(content: str, user_id=None, conversation_id=None):
     # 明确指定工具调用时，直达不插手（走 swarm 严格执行）
     _explicit_tool_call = ('type=harness', 'type:harness', 'module_id=')
     if any(kw in content for kw in _explicit_tool_call) or content.lstrip().startswith('调用 harness'):
+        return False, ""
+    if is_complex_local_path(content):
         return False, ""
     
     _local = local_path_intent(content)

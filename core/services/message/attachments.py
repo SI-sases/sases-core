@@ -33,7 +33,7 @@ def _enrich_attachment(content):
                 return content + ' (图片过大)'
             _mime = 'image/png'
             _low = _rel.lower()
-            if _low.endswith('.jpg') or _low.endswith('.jpeg'):
+            if _low.endswith(('.jpg', '.jpeg', '.jpe', '.jfif')):
                 _mime = 'image/jpeg'
             elif _low.endswith('.gif'):
                 _mime = 'image/gif'
@@ -81,7 +81,7 @@ def extract_text_from_image(image_url):
             raw = f.read()
         low = fn.lower()
         mime = 'image/png'
-        if low.endswith('.jpg') or low.endswith('.jpeg'):
+        if low.endswith(('.jpg', '.jpeg', '.jpe', '.jfif')):
             mime = 'image/jpeg'
         elif low.endswith('.gif'):
             mime = 'image/gif'
@@ -164,7 +164,7 @@ def image_data_uri(content: str) -> str:
         return ""
     low = path.lower()
     mime = "image/png"
-    if low.endswith(".jpg") or low.endswith(".jpeg"):
+    if low.endswith((".jpg", ".jpeg", ".jpe", ".jfif")):
         mime = "image/jpeg"
     elif low.endswith(".gif"):
         mime = "image/gif"

@@ -97,6 +97,8 @@ def _is_note_path(fp):
 
 
 def _is_main_agi_run(run_id):
+    if not run_id:
+        return False
     from ..db import db_cursor
     with db_cursor() as cur:
         cur.execute("SELECT supervisor_id, role FROM supervisor_runs WHERE id=?", (int(run_id),))
@@ -106,6 +108,27 @@ def _is_main_agi_run(run_id):
     sup = str(row["supervisor_id"] if isinstance(row, dict) else row[0] or "").lower()
     role = str(row["role"] if isinstance(row, dict) else row[1] or "").lower()
     return sup in ("__main_agi__", "main_agi") or role in ("main", "main_agi", "root")
+
+
+def _is_local_agent_run(run_id):
+    """Root and child agents both receive local workspace autonomy.
+
+    Child agents are scoped by their task and run in the same local workspace.
+    Treating only the root as autonomous made subagents bounce every safe
+    command through an interactive approval card.
+    """
+    if not run_id:
+        return False
+    from ..db import db_cursor
+    with db_cursor() as cur:
+        cur.execute("SELECT supervisor_id, role FROM supervisor_runs WHERE id=?", (int(run_id),))
+        row = cur.fetchone()
+    if not row:
+        return False
+    sup = str(row["supervisor_id"] if isinstance(row, dict) else row[0] or "").lower()
+    role = str(row["role"] if isinstance(row, dict) else row[1] or "").lower()
+    return (sup in ("__main_agi__", "main_agi")
+            or role in ("main", "main_agi", "root", "child"))
 
 
 def _local_autonomy_enabled():
@@ -120,6 +143,26 @@ def _local_autonomy_enabled():
         return bool(cfg.get("local_autonomy"))
     except Exception:
         return False
+
+
+def _looks_like_readonly_sqlite(low: str) -> bool:
+    """Allow obvious read-only sqlite SELECT/PRAGMA/EXPLAIN inspection.
+
+    This is deliberately conservative: any write keyword or commit/executemany
+    leaves the script on the approval path.  Merely importing sqlite3 (e.g. to
+    inspect file sizes) is already handled by _safe_read_python.
+    """
+    low = str(low or "")
+    if "sqlite3" not in low or ".connect(" not in low:
+        return False
+    write_markers = (
+        "insert ", "update ", "delete ", "drop ", "alter ", "create ",
+        "replace ", "vacuum", "attach ", "detach ", "commit(", "executemany(",
+        "executescript(",
+    )
+    if any(x in low for x in write_markers):
+        return False
+    return any(x in low for x in ("select ", "pragma ", "explain ", "with "))
 
 
 def _safe_read_python(code: str) -> bool:
@@ -137,10 +180,12 @@ def _safe_read_python(code: str) -> bool:
     )
     blocked = (
         "os.remove", "os.unlink", "shutil.", "subprocess", "os.system",
-        "popen", "socket", "requests.", "urllib", "http.client", "sqlite3",
+        "popen", "socket", "requests.", "urllib", "http.client",
         "eval(", "exec(", "compile(", "__import__", "pickle",
-        ".execute(", ".executemany(", ".commit(", ".write(",
+        ".executemany(", ".commit(", ".write(",
     )
+    if not _looks_like_readonly_sqlite(low):
+        blocked = blocked + (".execute(",)
     if any(x in low for x in blocked):
         return False
     if re.search(r"open\s*\([^)]*,\s*['\"](?:w|a|x|r\+)[^'\"]*['\"]", low):
@@ -162,20 +207,77 @@ def _safe_wait_python(code: str) -> bool:
     return bool(str(code or "").strip())
 
 
+def _full_access_blocked(tool, args):
+    """Keep credentials/databases/production writes behind a confirmation.
+
+    Full access removes ordinary per-call prompts, but it must not silently
+    bypass the local safety boundary for credentials, databases or destructive
+    commands.  Those actions fall through to the normal approval path.
+    """
+    args = args or {}
+    if tool in ("file_write", "smart_edit", "file_replace_range"):
+        return not _dev_safe_write_path(str(args.get("file_path") or ""))
+    if tool == "run_python":
+        code = str(args.get("code") or "").lower()
+        markers = (
+            "os.remove", "os.unlink", "shutil.rmtree", "subprocess", "os.system",
+            "drop table", "delete from", "update users", "users.db", ".env",
+            "hive", "remote-b", "remote_b", "signing_key", "private_key",
+        )
+        return any(m in code for m in markers)
+    return False
+
+
+def _run_permissions(run_id):
+    """Read the latest user-supplied permission preset for this run/root.
+
+    Child runs inherit the root conversation's latest user permission preset,
+    including the explicit DSH-style full-access choice.
+    """
+    if not run_id:
+        return {}
+    try:
+        import json
+        from ..db import db_cursor
+        with db_cursor() as cur:
+            cur.execute("SELECT conversation_id, root_run_id FROM supervisor_runs WHERE id=?", (int(run_id),))
+            row = cur.fetchone()
+            if not row:
+                return {}
+            cid = row["conversation_id"] if isinstance(row, dict) else row[0]
+            root_id = row["root_run_id"] if isinstance(row, dict) else row[1]
+            if root_id and int(root_id) != int(run_id):
+                cur.execute("SELECT conversation_id FROM supervisor_runs WHERE id=?", (int(root_id),))
+                root_row = cur.fetchone()
+                if root_row:
+                    cid = root_row["conversation_id"] if isinstance(root_row, dict) else root_row[0]
+            cur.execute("SELECT permissions_json FROM messages WHERE conversation_id=? AND sender='user' "
+                        "ORDER BY id DESC LIMIT 1", (int(cid),))
+            msg = cur.fetchone()
+            raw = msg["permissions_json"] if isinstance(msg, dict) else (msg[0] if msg else None)
+        return json.loads(raw or "{}") if isinstance(raw, str) else (raw or {})
+    except Exception:
+        return {}
+
+
 def _auto_approved(run_id, tool, args):
     # Explicit local-developer switch.  Never enabled on production nodes.
     if os.getenv("SASES_DEV_AUTO_APPROVE") == "1":
         return True
+    # DSH-style Full access chosen in the chat permission capsule.  The client
+    # stores the preset on the user turn; the run/child inherits it here.
+    if (_run_permissions(run_id).get("full_access")):
+        return not _full_access_blocked(tool, args)
     # Scoped local-development autonomy: only the recognized main AGI and
     # only safe repository writes.  High-risk tools still go through approval.
     if (_local_autonomy_enabled()
-            and _is_main_agi_run(run_id)
+            and _is_local_agent_run(run_id)
             and tool in ("file_write", "smart_edit", "file_replace_range")
             and isinstance(args, dict)
             and _dev_safe_write_path(str(args.get("file_path") or ""))):
         return True
     if (_local_autonomy_enabled()
-            and _is_main_agi_run(run_id)
+            and _is_local_agent_run(run_id)
             and tool == "run_python"
             and isinstance(args, dict)
             and _safe_read_python(str(args.get("code") or ""))):
@@ -189,7 +291,7 @@ def _auto_approved(run_id, tool, args):
         return False
     if _is_note_path(fp):
         return True
-    return bool(run_id) and _is_main_agi_run(run_id)
+    return bool(run_id) and _is_local_agent_run(run_id)
 class ApprovalRequired(Exception):
     def __init__(self, step, tool):
         self.step = step

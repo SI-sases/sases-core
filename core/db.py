@@ -393,6 +393,7 @@ def init_db():
         _ensure_column(cur, "messages", "hlc_ts", "TEXT")
         _ensure_column(cur, "messages", "origin_node", "TEXT")
         _ensure_column(cur, "messages", "references_json", "TEXT")
+        _ensure_column(cur, "messages", "permissions_json", "TEXT DEFAULT '{}'")
         cur.execute("""
             CREATE TABLE IF NOT EXISTS chat_turns(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

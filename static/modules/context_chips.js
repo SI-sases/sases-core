@@ -49,6 +49,7 @@ import { t } from './i18n.js';
     var perms = {};
     try { perms = JSON.parse(localStorage.getItem('sases_perms_v1') || '{}'); } catch (e) {}
     var plist = [];
+    if (perms.full_access) plist.push(t('cc_full'));
     if (perms.write) plist.push(t('cc_write'));
     if (perms.web) plist.push(t('cc_web'));
     if (plist.length) items.push({ id: 'perm', text: plist.join(' · '), kind: 'perm' });

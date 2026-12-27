@@ -1,12 +1,12 @@
 // static/service-worker.js
-const CACHE_NAME = 'sases-cache-v198';
+const CACHE_NAME = 'sases-cache-v199';
 const STATIC_ASSETS = [
   '/static/index.html',
   '/static/offline.html',
-  '/static/app.html?v=20261226-remoteui8',
+  '/static/app.html?v=20261227-perm1',
   '/static/app_shell.html',
   '/static/transfer.html?v=20261221c',
-  '/static/dist/app.min.js?v=20261226-remoteui8',
+  '/static/dist/app.min.js?v=20261227-p0-perm3',
   '/static/modules/mobile_control_agent.js?v=20261226-remoteui8',
   '/static/file_reference.js?v=20261225-fileref1',
   '/static/favicon.svg',

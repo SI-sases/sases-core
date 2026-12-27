@@ -160,6 +160,16 @@ def clear_pending(pending_id):
         cur.execute("UPDATE agent_pending_tools SET status='done' WHERE id=?", (int(pending_id),))
 
 
+def mark_pending_done(run_id):
+    """Clear actionable pending tools once a run reaches a terminal state."""
+    try:
+        with db_cursor(commit=True) as cur:
+            cur.execute("UPDATE agent_pending_tools SET status='done' WHERE run_id=? AND status='pending'",
+                        (int(run_id),))
+    except Exception as exc:
+        print("[approval] pending cleanup failed: " + str(exc))
+
+
 def _ensure_reason_column():
     with db_cursor(commit=True) as cur:
         cur.execute("PRAGMA table_info(approvals)")
@@ -185,6 +195,7 @@ def decide(run_id, step_id, decision, scope="once", reason=""):
         else:
             cur.execute("UPDATE supervisor_runs SET status='cancelled', finished_at=? WHERE id=? AND status='awaiting_approval'", (now, run_id))
             cur.execute("UPDATE swarm_pending_tasks SET cancelled=1, status='cancelled' WHERE supervisor_run_id=?", (run_id,))
+            cur.execute("UPDATE agent_pending_tools SET status='done' WHERE run_id=? AND status='pending'", (run_id,))
     return True
 
 def resolve_invalid_pending(min_age_seconds: int = 10) -> int:
@@ -207,4 +218,25 @@ def resolve_invalid_pending(min_age_seconds: int = 10) -> int:
     for row in rows:
         decide(row["run_id"], row["step_id"], "deny", "once", "目标信息不足，已自动取消")
         affected += 1
+
+    # A run that already finished must not leave actionable pending tools or
+    # pending approval rows behind.  These were the source of the visible
+    # "待处理反馈 / 待审批" chips long after a run had failed or been cancelled.
+    try:
+        terminal = ("running", "queued", "awaiting_approval", "proposed")
+        now = datetime.utcnow().replace(microsecond=0).isoformat()
+        with db_cursor(commit=True) as cur:
+            cur.execute(
+                "UPDATE agent_pending_tools SET status='done' WHERE status='pending' "
+                "AND run_id IN (SELECT id FROM supervisor_runs WHERE status NOT IN (?,?,?,?))",
+                terminal,
+            )
+            cur.execute(
+                "UPDATE approvals SET decision='deny', scope='once', decided_at=? "
+                "WHERE decision='pending' AND run_id IN "
+                "(SELECT id FROM supervisor_runs WHERE status NOT IN (?,?,?,?))",
+                (now,) + terminal,
+            )
+    except Exception as exc:
+        print("[approval] stale cleanup failed: " + str(exc))
     return affected

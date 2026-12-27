@@ -7,7 +7,7 @@ from ..db import db_cursor
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'uploads')
 
 ALLOWED_EXT = {
-    '.jpg': 'image', '.jpeg': 'image', '.png': 'image', '.gif': 'image', '.webp': 'image', '.bmp': 'image', '.svg': 'image',
+    '.jpg': 'image', '.jpeg': 'image', '.jpe': 'image', '.jfif': 'image', '.png': 'image', '.gif': 'image', '.webp': 'image', '.bmp': 'image', '.svg': 'image',
     '.pdf': 'file', '.txt': 'file', '.md': 'file', '.zip': 'file', '.rar': 'file', '.7z': 'file', '.tar': 'file', '.gz': 'file',
     '.py': 'file', '.js': 'file', '.json': 'file', '.csv': 'file', '.html': 'file', '.css': 'file', '.xml': 'file', '.yaml': 'file', '.yml': 'file',
     '.doc': 'file', '.docx': 'file', '.xls': 'file', '.xlsx': 'file', '.ppt': 'file', '.pptx': 'file',
@@ -20,7 +20,7 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_FILE_BYTES = 25 * 1024 * 1024
 
 MIME_MAP = {
-    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+    '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.jpe': 'image/jpeg', '.jfif': 'image/jpeg', '.png': 'image/png',
     '.gif': 'image/gif', '.webp': 'image/webp',
     '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown',
 }

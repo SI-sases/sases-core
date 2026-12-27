@@ -17,7 +17,7 @@ from .model_call import call_model_with_config
 from .attachments import _enrich_attachment, image_data_uri
 from ..file_reference_service import reference_instruction, normalize_file_references
 
-def _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, att_str, references=None):
+def _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, att_str, references=None, permissions=None):
     """Persist a user turn once for routes that return before the legacy insert."""
     if not conversation_id:
         return
@@ -29,14 +29,15 @@ def _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, att_
             if row and row["sender"] == "user" and str(row["content"] or "") == str(content):
                 return
             refs_json = json.dumps(references or [], ensure_ascii=False)[:20000]
+            perms_json = json.dumps(permissions or {}, ensure_ascii=False)[:20000]
             if sender_agent_id:
-                cur.execute("INSERT INTO messages (conversation_id, sender, content, sender_agent_id, msg_type, attachments, references_json) "
-                            "VALUES (?, 'user', ?, ?, ?, ?, ?)",
-                            (conversation_id, content, sender_agent_id, msg_type, att_str, refs_json))
+                cur.execute("INSERT INTO messages (conversation_id, sender, content, sender_agent_id, msg_type, attachments, references_json, permissions_json) "
+                            "VALUES (?, 'user', ?, ?, ?, ?, ?, ?)",
+                            (conversation_id, content, sender_agent_id, msg_type, att_str, refs_json, perms_json))
             else:
-                cur.execute("INSERT INTO messages (conversation_id, sender, content, msg_type, attachments, references_json) "
-                            "VALUES (?, 'user', ?, ?, ?, ?)",
-                            (conversation_id, content, msg_type, att_str, refs_json))
+                cur.execute("INSERT INTO messages (conversation_id, sender, content, msg_type, attachments, references_json, permissions_json) "
+                            "VALUES (?, 'user', ?, ?, ?, ?, ?)",
+                            (conversation_id, content, msg_type, att_str, refs_json, perms_json))
             cur.execute("UPDATE conversations SET updated_at=? WHERE id=?",
                         (datetime.now().isoformat(), conversation_id))
     except Exception as exc:
@@ -415,7 +416,8 @@ async def send_message(
     if _use_agent_runtime:
         try:
             from . import direct_channel as _dc_rt
-            if _dc_rt.is_local_path_request(content):
+            if (_dc_rt.is_local_path_request(content)
+                    and not _dc_rt.is_complex_local_path(content)):
                 _dok, _dreply = await _dc_rt.try_direct(content, user_id=user_id, conversation_id=conversation_id)
                 if _dok:
                     _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references)
@@ -446,7 +448,16 @@ async def send_message(
     if _use_agent_runtime:
         try:
             from ..agent_runtime import start_root
-            _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references)
+            # Image/file markers are storage/display references.  The agent
+            # runtime does not receive the raw [IMAGE]: path as a prompt; turn
+            # it into a vision description (or an explicit failure note) first.
+            if isinstance(_ai_content, str) and _ai_content.startswith(("[IMAGE]:", "[FILE]:")):
+                try:
+                    _ai_content = _enrich_attachment(_ai_content)
+                except Exception as _e_img_rt:
+                    print("[message] agent image enrich failed: " + str(_e_img_rt))
+            _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references,
+                               permissions=permissions)
             _rt = await start_root(
                 user_id, conversation_id, _ai_content,
                 supervisor_id=sender_agent_id or agent_id or "sases_assistant",
@@ -547,7 +558,8 @@ async def send_message(
     # A3.5: strict 也走同一 loop（失败回退旧四角色）
     if conversation_id and (agent_mode or '').strip().lower() == 'strict' \
             and __import__("os").getenv("SASES_AGENT_LOOP", "1") != "0":
-        _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references)
+        _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references,
+                           permissions=permissions)
         try:
             from ..supervisor import runs as _runs_s
             from .. import run_service

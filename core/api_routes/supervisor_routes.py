@@ -95,17 +95,19 @@ def list_pending_approvals(user_id: int = Depends(get_current_user)):
             args = {}
         row.pop("pending_args", None)
         target = (args.get("file_path") or args.get("command") or
-                  args.get("url") or args.get("path") or "")
+                  args.get("url") or args.get("path") or args.get("code") or "")
         level = tool_policy.risk(str(row.get("tool_id") or ""), args)
         low = str(target).replace("\\", "/").lower()
         if any(low.startswith(x) for x in ("core/", "scripts/", "launcher/", ".git/")) or "/.env" in low or low.endswith(".env"):
             level = "high"
         row["target"] = str(target)[:300]
         row["risk"] = level
-        row["reason"] = ("目标位于项目高风险目录" if level == "high"
-                         else "这是不可逆的工具操作" if level == "high"
+        _tool = str(row.get("tool_id") or "")
+        row["reason"] = ("运行本地代码/命令需要本次确认" if _tool in ("run_python", "run_command", "bash", "shell")
+                         else "目标位于项目高风险目录" if level == "high"
                          else "该工具会修改项目文件")
-        row["impact"] = ("可能影响项目核心代码或运行" if level == "high"
+        row["impact"] = ("可能读写项目外路径或执行副作用" if _tool in ("run_python", "run_command", "bash", "shell")
+                         else "可能影响项目核心代码或运行" if level == "high"
                          else "可能覆盖或新增文件")
         deny_count = int(deny_by_tool.get(str(row.get("tool_id") or ""), 0))
         row["deny_count"] = deny_count
@@ -211,6 +213,13 @@ async def cancel_run(run_id: int, user_id: int = Depends(get_current_user)):
         children = cur.fetchall()
         for ch in children:
             cur.execute("UPDATE supervisor_runs SET status='cancelled' WHERE id=?", (ch["id"],))
+    try:
+        from ..services import approval_service as _ap_cancel
+        _ap_cancel.mark_pending_done(run_id)
+        for ch in children:
+            _ap_cancel.mark_pending_done(ch["id"])
+    except Exception as _ap_cancel_exc:
+        print("[approval] cancel cleanup failed: " + str(_ap_cancel_exc))
     from ..services import run_control_service
     run_control_service.cancel(row["conversation_id"])
     for ch in children:

@@ -35,6 +35,12 @@ def _finish(run_id, conversation_id, supervisor_id, status, content, source):
         cur.execute("UPDATE supervisor_runs SET status=?, finished_at=? WHERE id=?",
                     (status, datetime.now().isoformat(), run_id))
     try:
+        if status not in ("running", "queued", "awaiting_approval", "proposed"):
+            from .approval_service import mark_pending_done
+            mark_pending_done(run_id)
+    except Exception as _ap_clean:
+        print("[approval] finish cleanup failed: " + str(_ap_clean))
+    try:
         from . import trace_service
         trace_service.emit(run_id, conversation_id, 1, "run_end",
                            content="任务结束：" + str(status), status=str(status))

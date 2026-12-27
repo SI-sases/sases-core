@@ -19,7 +19,7 @@
   var PERM_KEY = 'sases_perms_v1';
   var state = { apis: [], tools: [], skills: [], mcp: [], hidden: [] };
   var groups = [];
-  var perms = { web: false, write: false, schedule: true };
+  var perms = { web: false, write: false, schedule: true, full_access: false };
 
   function loadPerms() {
     try {
@@ -29,6 +29,7 @@
       perms.web = !!p.web;
       perms.write = !!p.write;
       perms.schedule = p.schedule !== false;
+      perms.full_access = !!p.full_access;
     } catch (e) {}
   }
 
@@ -38,6 +39,7 @@
 
   function permsHtml() {
     var rows = [
+      ['full_access', t('cp_full'), t('cp_full_desc')],
       ['web', t('cp_web'), t('cp_web_desc')],
       ['write', t('cp_write'), t('cp_write_desc')],
       ['schedule', t('cp_schedule'), t('cp_schedule_desc')]
@@ -322,7 +324,21 @@
     _panel.querySelectorAll('.cp-perm input').forEach(function (el) {
       el.onchange = function () {
         perms[el.dataset.perm] = el.checked;
+        if (el.dataset.perm === 'full_access' && el.checked) {
+          perms.web = true;
+          perms.write = true;
+          perms.schedule = true;
+        }
+        if (el.dataset.perm === 'full_access' && !el.checked) {
+          perms.web = false;
+          perms.write = false;
+          perms.schedule = true;
+        }
+        if (el.dataset.perm !== 'full_access' && !el.checked) {
+          perms.full_access = false;
+        }
         savePerms();
+        render();
       };
     });
     _panel.querySelectorAll('.cp-item input').forEach(function (el) {

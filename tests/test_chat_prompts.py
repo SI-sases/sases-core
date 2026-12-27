@@ -22,7 +22,7 @@ def _setup(path):
       seq INTEGER, type TEXT, payload_json TEXT, created_at TEXT);
     CREATE UNIQUE INDEX idx_chat_events_seq ON chat_events(conversation_id, seq);
     CREATE TABLE chat_inbox(id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER, request_id TEXT,
-      content TEXT, sender_agent_id TEXT, msg_type TEXT, permissions_json TEXT, status TEXT,
+      content TEXT, sender_agent_id TEXT, msg_type TEXT, permissions_json TEXT, references_json TEXT, status TEXT,
       created_at TEXT, claimed_at TEXT, UNIQUE(conversation_id, request_id));
     """)
     c.commit(); c.close()

@@ -124,6 +124,11 @@ def cancel_run(run_id, user_id):
         cur.execute("UPDATE supervisor_runs SET status='cancelled', finished_at=? WHERE id=? AND user_id=? AND status IN ('running', 'proposed')", (datetime.now().isoformat(), run_id, user_id))
         _ok = cur.rowcount > 0
     try:
+        from ..approval_service import mark_pending_done
+        mark_pending_done(run_id)
+    except Exception as e:
+        print('[supervisor] cancel_run 清理审批失败: ' + str(e))
+    try:
         with db_cursor(commit=True) as cur:
             cur.execute("UPDATE swarm_pending_tasks SET cancelled=1, status='cancelled', updated_at=? WHERE supervisor_run_id=? AND status IN ('pending', 'running')", (datetime.now().isoformat(), run_id))
             _n = cur.rowcount

@@ -1133,6 +1133,9 @@ export function openChatWindow(conversationId, chatName, agentId = null, agentTy
   updateModeText();
   updateInputPlaceholder();
   updateIdentityButton(chatState);
+  // Scope the child/feedback drawer to the opened agent, not the previous
+  // main-AGI page that may have been loaded before chatState.agentId existed.
+  try { window.refreshChildWindow && window.refreshChildWindow(); } catch (e) {}
   try {
     const _modeBtn = document.getElementById('mode-btn');
     if (_modeBtn) _modeBtn.style.display = 'none';

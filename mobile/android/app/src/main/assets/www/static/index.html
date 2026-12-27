@@ -407,7 +407,8 @@
     if(_badCid === cid){box.style.display='none';return;}
     fetch('/agent-runtime/conversations/'+encodeURIComponent(cid)+'/children',{headers:{Authorization:'Bearer '+token()}})
       .then(function(r){ if(r.status===404){ _badCid=cid; return {children:[]}; } return r.ok?r.json():{children:[]}; }).then(function(d){
-        var rows=(d.children||[]).slice(-5).reverse();
+        var activeStates=['running','queued','pending','proposed','needs_approval','awaiting_approval'];
+        var rows=(d.children||[]).filter(function(x){return activeStates.indexOf(String(x.status||''))>=0;}).slice(-5).reverse();
         if(!rows.length){box.style.display='none';box.innerHTML='';return;}
         box.style.display='block';
         box.innerHTML=rows.map(function(r){

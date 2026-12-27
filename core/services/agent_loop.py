@@ -378,6 +378,35 @@ async def _stream_completion(_client, _model, req_messages, schemas, tool_choice
     return _Resp(_Msg("".join(text_parts), tool_calls or None), usage)
 
 
+def _strip_stale_subtask_summary(content, subagent_calls):
+    """Remove a fabricated subtask table when this run created no children.
+
+    The multi-agent prompt used to require a summary table unconditionally.
+    A no-child run could therefore copy old failed children into a new answer.
+    Real subagent runs keep their table; no-child runs are stripped of stale
+    table rows and internal unavailable-result placeholders.
+    """
+    if subagent_calls or not content:
+        return content
+    lines = str(content).splitlines()
+    out = []
+    skip = False
+    heading_re = re.compile(r"^\s*#{1,2}\s+")
+    for line in lines:
+        if re.match(r"^\s*#{1,2}\s*子任务汇总\s*$", line):
+            skip = True
+            continue
+        if skip:
+            if heading_re.match(line):
+                skip = False
+            else:
+                continue
+        if "tool result unavailable" in line.lower():
+            continue
+        out.append(line)
+    return "\n".join(out).strip()
+
+
 async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=24, run_id=None, mode="fast", resume=False, supervisor_id=None, on_event=None, skill_ids=None, permissions=None, agent_id=None, subagent_agent_id=None, multi_agent=False, budget_tokens=0, on_token=None, mcp_ids=None):
     if not conversation_id:
         return {"status": "error", "content": "缺少会话", "steps": 0, "history": []}
@@ -615,7 +644,9 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
         _multi_gate = ("[多子智能体] 这是父任务。只要目标能拆成 2 个以上独立调查，"
                        "必须先调用 subagent 并行处理（最多 3 个），不要自己逐个读文件；"
                        "收齐子结果后统一汇总、再写文件；子任务只读，写由父任务串行完成。"
-                       "最终回答必须包含“## 子任务汇总”表：子 run / 目标 / 结论 / 失败原因。")
+                       "只有本轮实际创建并收到子任务结果时，最终回答才包含“## 子任务汇总”表："
+                       "子 run / 目标 / 结论 / 失败原因；如果本轮没有实际创建子任务，"
+                       "禁止输出子任务汇总表，也不得引用历史 run 或旧失败子任务。")
         messages.append({"role": "user", "content": _multi_gate})
         agent_memory.append(conversation_id, "user", _multi_gate, run_id=run_id)
 
@@ -843,6 +874,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             except Exception:
                 content, _question = raw, None
             content = content or raw
+            content = _strip_stale_subtask_summary(content, _subagent_calls)
             _mem_append("assistant", content)
             messages.append({"role": "assistant", "content": content})
             if _question:
@@ -989,8 +1021,8 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                     _mem_append("assistant", review)
                 except Exception as e:
                     print("[strict] 审核失败: " + str(e))
-            return {"status": "ok", "content": content, "steps": step,
-                    "history": used, "review": review}
+            return {"status": "ok", "content": _strip_stale_subtask_summary(content, _subagent_calls),
+                    "steps": step, "history": used, "review": review}
 
         _mem_append("assistant", msg.content or "",
                             tool_calls=assistant_tool_calls or None)

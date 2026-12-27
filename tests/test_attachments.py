@@ -27,3 +27,9 @@ def test_image_data_uri_missing_returns_empty(tmp_path, monkeypatch):
     root, fake_module = _fake_root(tmp_path)
     monkeypatch.setattr(attachments, "__file__", str(fake_module))
     assert attachments.image_data_uri("[IMAGE]:/uploads/missing.png") == ""
+
+
+def test_jfif_is_supported_image_extension():
+    from core.services import upload_service
+    assert upload_service.ALLOWED_EXT[".jfif"] == "image"
+    assert upload_service.MIME_MAP[".jfif"] == "image/jpeg"

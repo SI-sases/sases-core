@@ -7,6 +7,7 @@ import './session_pills.js?v=20261204';
 import './api_pill.js';
 import './frontend_errors.js?v=20261133';
 import './agi_approval.js?v=20261134';
+import './chat_approval.js';
 import { initChildWindow } from './child_window.js?v=20261142';
 import { initAgiNotifications } from './agi_notifications.js?v=20261136';
 import { login, register, isLoggedIn } from './auth.js';

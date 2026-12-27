@@ -310,7 +310,7 @@
   </div>
 <!-- 版本号已提升至 20261031，强制清除 Edge 浏览器缓存 -->
 <script src="/static/file_reference.js?v=20261225-fileref1"></script>
-<script src="/static/dist/app.min.js?v=20261227-wisdom-phase2c"></script>
+<script src="/static/dist/app.min.js?v=20261227-p0-perm3"></script>
 <script src="/static/modules/mobile_control_agent.js?v=20261227-localctl1"></script>
 <script type="module" src="/static/modules/api_pill.js"></script>
 
@@ -370,7 +370,8 @@
     if(!cid){ chip.style.display='none'; return; }
     fetch('/agent-runtime/conversations/'+encodeURIComponent(cid)+'/children',{headers:{Authorization:'Bearer '+token()}})
       .then(r=>r.ok?r.json():{children:[]}).then(d=>{
-        var c=(d.children||[]).length;
+        var activeStates=['running','queued','pending','proposed','needs_approval','awaiting_approval'];
+        var c=(d.children||[]).filter(x=>activeStates.indexOf(String(x.status||''))>=0).length;
         n.textContent=String(c);
         chip.style.display=c?'inline-flex':'none';
       }).catch(()=>{chip.style.display='none';});
@@ -394,7 +395,8 @@
     if(!cid){box.style.display='none';return;}
     fetch('/agent-runtime/conversations/'+encodeURIComponent(cid)+'/children',{headers:{Authorization:'Bearer '+token()}})
       .then(function(r){return r.ok?r.json():{children:[]};}).then(function(d){
-        var rows=(d.children||[]).slice(-5).reverse();
+        var activeStates=['running','queued','pending','proposed','needs_approval','awaiting_approval'];
+        var rows=(d.children||[]).filter(function(x){return activeStates.indexOf(String(x.status||''))>=0;}).slice(-5).reverse();
         if(!rows.length){box.style.display='none';box.innerHTML='';return;}
         box.style.display='block';
         box.innerHTML=rows.map(function(r){
