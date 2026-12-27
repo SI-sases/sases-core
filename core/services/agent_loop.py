@@ -208,6 +208,9 @@ _LEGACY_BROWSER_SCHEMA_IDS = {
     "browser.click_element",
     "browser.visual_click",
     "browser.click_at",
+    "browser.click_target",
+    "browser.fill_targets",
+    "browser.click",
 }
 
 
