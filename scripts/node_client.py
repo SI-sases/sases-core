@@ -16,7 +16,7 @@ import httpx
 
 
 class NodeClient:
-    def __init__(self, bundle_path: str, base_url: str = "http://10.10.0.1:8001"):
+    def __init__(self, bundle_path: str, base_url: str = "http://10.200.0.1:8001"):
         with open(bundle_path, encoding="utf-8") as handle:
             self.bundle = json.load(handle)
         self.base_url = base_url.rstrip("/")
@@ -79,7 +79,7 @@ class NodeClient:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", required=True)
-    parser.add_argument("--base", default="http://10.10.0.1:8001")
+    parser.add_argument("--base", default="http://10.200.0.1:8001")
     parser.add_argument("--username")
     parser.add_argument("--password")
     args = parser.parse_args()

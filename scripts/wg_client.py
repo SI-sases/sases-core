@@ -2,7 +2,7 @@
 """Provision and revoke WireGuard wg1 clients for SASES.
 
 Run on the Shenzhen server as root:
-  python scripts/wg_client.py add --name alice --ip 10.10.0.11
+  python scripts/wg_client.py add --name alice --ip 10.200.0.11
   python scripts/wg_client.py list
   python scripts/wg_client.py revoke --name alice
 """
@@ -77,8 +77,8 @@ def add(args):
             raise SystemExit(f"client already exists: {args.name}")
         if peer["allowed_ips"].startswith(args.ip + "/"):
             raise SystemExit(f"ip already used: {args.ip}")
-    if args.ip == "10.10.0.1":
-        raise SystemExit("10.10.0.1 is the server address")
+    if args.ip == "10.200.0.1":
+        raise SystemExit("10.200.0.1 is the server address")
 
     private, public = keypair()
     block = f"\n[Peer]\n# wg-client: {args.name}\nPublicKey = {public}\nAllowedIPs = {args.ip}/32\n"
@@ -93,7 +93,7 @@ Address = {args.ip}/32
 [Peer]
 PublicKey = {server_pubkey()}
 Endpoint = {ENDPOINT}
-AllowedIPs = 10.10.0.0/24
+AllowedIPs = 10.200.0.0/24
 PersistentKeepalive = 25
 """
     path = os.path.join(CLIENT_DIR, f"{args.name}.conf")

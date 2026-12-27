@@ -36,7 +36,7 @@ if ($ConfigPath -and (Test-Path $ConfigPath)) {
     & $wg /installtunnelservice $ConfigPath
     Start-Sleep -Seconds 3
     Write-Host "检查内网..."
-    curl.exe -s -m 8 http://10.10.0.1:8001/version
+    curl.exe -s -m 8 http://10.200.0.1:8001/version
 } else {
     Write-Host "未提供隧道配置。可手动用 WireGuard 导入 admin_wg1.conf / pilot.conf。"
 }

@@ -2,7 +2,7 @@
 """Provision a pilot client: WireGuard config + edge node identity + manifest.
 
 Run on the Shenzhen server as root:
-  python scripts/pilot_provision.py --user-id 1 --name pilot-1 --ip 10.10.0.20
+  python scripts/pilot_provision.py --user-id 1 --name pilot-1 --ip 10.200.0.20
 """
 from __future__ import annotations
 

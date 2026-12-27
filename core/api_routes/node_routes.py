@@ -187,7 +187,7 @@ def tunnel_config(
     agent_token = os.environ.get("SASES_WG_AGENT_TOKEN", "")
     server_pub = os.environ.get("SASES_WG_SERVER_PUBKEY", "")
     endpoint = os.environ.get("SASES_WG_ENDPOINT", "")
-    allowed = os.environ.get("SASES_WG_ALLOWED_IPS", "10.0.0.0/24")
+    allowed = os.environ.get("SASES_WG_ALLOWED_IPS", "10.201.0.0/24")
     dns = os.environ.get("SASES_WG_DNS", "1.1.1.1")
     if not (agent_url and agent_token and server_pub and endpoint):
         raise HTTPException(status_code=503, detail="tunnel provisioning is not configured")
@@ -197,7 +197,7 @@ def tunnel_config(
     last_error = "no free ip"
     for offset in range(100):
         octet = 100 + ((start + offset) % 100)
-        ip = f"10.0.0.{octet}"
+        ip = f"10.201.0.{octet}"
         req = urllib.request.Request(
             agent_url + "/peer",
             data=json.dumps({"pubkey": body.wg_pubkey, "ip": ip, "node_id": node_id}).encode(),

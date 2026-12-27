@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-BASE_URL = os.environ.get("SASES_LINK_BASE", "http://10.10.0.1:8001").rstrip("/")
+BASE_URL = os.environ.get("SASES_LINK_BASE", "http://10.200.0.1:8001").rstrip("/")
 IDENTITY = os.environ.get("SASES_LINK_IDENTITY") or os.path.join(ROOT, "node_identity.json")
 TOKEN = os.environ.get("SASES_LINK_TOKEN", "")
 SELF_NODE = os.environ.get("SASES_NODE_ID", "")
