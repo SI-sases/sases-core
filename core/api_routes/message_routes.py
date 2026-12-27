@@ -259,6 +259,12 @@ async def stream_message(body: StreamMessageRequest, user_id: int = Depends(get_
                             (body.conversation_id, user_id))
                 _conv = cur.fetchone()
             _agent_id = _conv["agent_id"] if _conv else body.sender_agent_id
+            try:
+                from ..services import delegation_policy_service
+                delegation_policy_service.capture_from_text(
+                    int(user_id), int(body.conversation_id), str(body.content or ""))
+            except Exception:
+                pass
             from ..services import chat_event_service as _ces
             _turn_id = _ces.create_turn(body.conversation_id, user_id)
             _ces.append_event(body.conversation_id, _turn_id, "user", {"content": body.content})
@@ -333,6 +339,11 @@ async def stream_message(body: StreamMessageRequest, user_id: int = Depends(get_
 class CancelBody(BaseModel):
     run_id: int | None = None
     keep_inbox: bool = True
+
+
+class DelegationPolicyBody(BaseModel):
+    policy: str = "auto"
+    owned_scope: Optional[str] = None
 
 
 @router.get("/protocol")
@@ -521,13 +532,67 @@ async def conversation_process(conversation_id: int, user=Depends(get_current_us
                              or args.get("url") or args.get("path") or "")[:300]
             approvals.append(d)
     root["active"] = bool(active)
+    try:
+        from ..services import chat_projection
+        _parts = chat_projection.process_parts(steps, children, approvals, root)
+    except Exception:
+        _parts = []
     return {
         "conversation_id": int(conversation_id),
         "root": root,
+        "turn": {"id": run_id, "status": root.get("status"), "active": bool(active),
+                 "goal": root.get("goal"), "created_at": root.get("created_at"),
+                 "finished_at": root.get("finished_at")},
+        "parts": _parts,
         "steps": steps,
         "children": children,
         "approvals": approvals,
     }
+
+
+@router.get("/{conversation_id}/delegation-policy")
+async def get_delegation_policy(conversation_id: int, user=Depends(get_current_user)):
+    from ..db import db_cursor
+    from ..services import delegation_policy_service
+    with db_cursor() as cur:
+        cur.execute("SELECT 1 FROM conversations WHERE id=? AND user_id=?",
+                    (int(conversation_id), int(user)))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="conversation not found")
+    return delegation_policy_service.get_state(int(user), int(conversation_id))
+
+
+@router.post("/{conversation_id}/delegation-policy")
+async def post_delegation_policy(conversation_id: int, body: DelegationPolicyBody,
+                                 user=Depends(get_current_user)):
+    from ..db import db_cursor
+    from ..services import delegation_policy_service
+    with db_cursor() as cur:
+        cur.execute("SELECT 1 FROM conversations WHERE id=? AND user_id=?",
+                    (int(conversation_id), int(user)))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="conversation not found")
+    try:
+        delegation_policy_service.set_policy(
+            int(user), int(conversation_id), body.policy,
+            owned_scope=body.owned_scope or "",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return delegation_policy_service.get_state(int(user), int(conversation_id))
+
+
+@router.delete("/{conversation_id}/delegation-policy")
+async def delete_delegation_policy(conversation_id: int, user=Depends(get_current_user)):
+    from ..db import db_cursor
+    from ..services import delegation_policy_service
+    with db_cursor() as cur:
+        cur.execute("SELECT 1 FROM conversations WHERE id=? AND user_id=?",
+                    (int(conversation_id), int(user)))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="conversation not found")
+    delegation_policy_service.clear_policy(int(user), int(conversation_id))
+    return {"policy": "auto", "active": False}
 
 
 @router.post("/{conversation_id}/cancel")
@@ -575,6 +640,12 @@ async def accept_prompt(conversation_id: int, body: PromptRequest,
     if not conv:
         raise HTTPException(status_code=404, detail="conversation not found")
     agent_id = conv["agent_id"] if isinstance(conv, dict) else conv[0]
+    try:
+        from ..services import delegation_policy_service
+        delegation_policy_service.capture_from_text(
+            int(user_id), int(conversation_id), str(body.content or ""))
+    except Exception:
+        pass
     if body.request_id:
         with db_cursor() as cur:
             cur.execute("SELECT id,status FROM chat_turns WHERE conversation_id=? AND request_id=?",

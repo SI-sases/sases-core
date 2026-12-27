@@ -20,6 +20,30 @@ from ..file_reference_service import reference_instruction, normalize_file_refer
 _CONVERSATION_ROOT_LOCKS = {}
 
 
+def _compose_quoted_content(content, quote_content):
+    """Keep one authoritative quoted context in the model prompt.
+
+    Main chat sends both a [[QUOTE|...]] marker inside content (for rendering)
+    and a quote_content field.  Prepending quote_content again duplicates the
+    quote and can push the prompt past the context budget.  Parse the marker
+    once and emit a single quoted block.
+    """
+    text = str(content or "")
+    if not quote_content:
+        return text
+    marker = "[[QUOTE|"
+    close = "[[/QUOTE]]"
+    if marker in text and close in text:
+        start = text.find(marker)
+        end = text.find(close, start)
+        body_start = text.find("]]", start)
+        if end > start and body_start >= 0 and body_start < end:
+            quoted = text[body_start + 2:end]
+            rest = text[end + len(close):].lstrip("\n")
+            return "【引用消息】\n" + quoted[:1000] + "\n\n【用户消息】\n" + rest
+    return "【引用消息】\n" + str(quote_content)[:1000] + "\n\n【用户消息】\n" + text
+
+
 def _conversation_root_lock(conversation_id):
     key = int(conversation_id or 0)
     lock = _CONVERSATION_ROOT_LOCKS.get(key)
@@ -220,6 +244,12 @@ async def send_message(
         print("[continue] rewrite 失败: " + str(_e_cont))
         _resume_run_id = None
     print("[resume] send cid=" + str(conversation_id) + " resume_run_id=" + str(_resume_run_id), flush=True)
+    try:
+        if conversation_id:
+            from .. import delegation_policy_service
+            delegation_policy_service.capture_from_text(user_id, conversation_id, content)
+    except Exception:
+        pass
     _ai_content = content
     try:
         import re as _re_auto
@@ -233,7 +263,7 @@ async def send_message(
             return _direct_dl
 
     if quote_content:
-        _ai_content = "【引用消息】\n" + str(quote_content)[:1000] + "\n\n【用户消息】\n" + str(content)
+        _ai_content = _compose_quoted_content(content, quote_content)
     references = normalize_file_references(references)
     if references:
         try:

@@ -107,6 +107,15 @@ TOOLS = [
         },
     },
     {
+        "name": "sases_session_directives_get",
+        "description": "Read-only main AGI collaboration policy for one conversation.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"conversation_id": {"type": "integer"}},
+            "required": ["conversation_id"],
+        },
+    },
+    {
         "name": "sases_approvals_list",
         "description": "Read-only pending approvals (requires a user token).",
         "inputSchema": {"type": "object", "properties": {}},
@@ -205,6 +214,10 @@ def tool_call(name: str, args: dict) -> dict:
             "conversation_id": int(args["conversation_id"]),
             "limit": int(args.get("limit", 10)),
         })
+    if name == "sases_session_directives_get":
+        if not args.get("conversation_id"):
+            return {"status": 400, "body": json.dumps({"error": "conversation_id required"})}
+        return call("GET", "/messages/%d/delegation-policy" % int(args["conversation_id"]))
     if name == "sases_approvals_list":
         return call("GET", "/supervisor/approvals")
     if name == "sases_approval_decide":

@@ -64,19 +64,54 @@ def _extract_next_actions(text: str) -> list[str]:
     return out[:5]
 
 
+def _parse_structured_result(text: str) -> dict:
+    """Parse an optional structured child result without requiring JSON."""
+    raw = str(text or "").strip()
+    candidates = [raw]
+    candidates += re.findall(r"```(?:json)?\s*(.*?)```", raw, re.S)
+    for candidate in candidates:
+        candidate = candidate.strip()
+        if not candidate.startswith("{"):
+            continue
+        try:
+            data = json.loads(candidate)
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _as_list(value):
+    if isinstance(value, list):
+        return [str(x) for x in value if str(x).strip()]
+    if value in (None, ""):
+        return []
+    return [str(value)]
+
+
 def _report_child(parent_run_id, run_id, result, failure=""):
     try:
         from . import subagent_report_service
         loop = result.get("loop") or {}
         content = str(loop.get("content") or result.get("error") or "")
-        evidence = [content[:2000]] if content else []
-        artifacts = _extract_artifacts(content)
+        parsed = _parse_structured_result(content)
+        evidence = _as_list(parsed.get("evidence")) or ([content[:2000]] if content else [])
+        artifacts = _as_list(parsed.get("artifacts")) or _extract_artifacts(content)
+        next_actions = _as_list(parsed.get("next_actions")) or _extract_next_actions(content)
+        summary = str(parsed.get("summary") or "").strip()
+        if not summary:
+            summary = "child run did not complete" if failure else content[:1500]
+        status = str(parsed.get("status") or result.get("status") or "completed")
+        if failure:
+            status = "failed"
         subagent_report_service.report(
             parent_run_id=parent_run_id, subagent_run_id=run_id, agent_id="child-" + str(run_id),
-            status="failed" if failure else str(result.get("status") or "completed"),
-            summary=("child run did not complete" if failure else content[:1500]),
-            error=failure[:2000], artifacts=artifacts, evidence=evidence,
-            next_actions=_extract_next_actions(content), token_usage=_child_token_usage(run_id),
+            status=status,
+            summary=summary[:1500],
+            error=(failure or str(parsed.get("error_code") or ""))[:2000],
+            artifacts=artifacts[:10], evidence=evidence[:10],
+            next_actions=next_actions[:5], token_usage=_child_token_usage(run_id),
         )
     except Exception as exc:
         print("[agent-runtime] report failed: " + str(exc))
@@ -94,6 +129,9 @@ def _child_failure(result: dict) -> str:
         except Exception:
             pass
     if status in ("failed", "error", "blocked", "timeout", "cancelled"):
+        return text[:2000] or "child failed"
+    parsed = _parse_structured_result(text)
+    if str(parsed.get("status") or "").lower() in ("failed", "error", "blocked", "timeout", "cancelled"):
         return text[:2000] or "child failed"
     low = text.lower()
     if "error_code" in low or "success: false" in low or '"success": false' in low or "文件不存在" in text:

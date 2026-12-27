@@ -3,6 +3,32 @@
 import { t } from './i18n.js';
 (function () {
   var lastSig = '';
+  var _policyCid = null;
+  var _policy = null;
+  var _policyAt = 0;
+  var _policyBusy = false;
+
+  function authToken() { return localStorage.getItem('sases_token') || sessionStorage.getItem('sases_token') || ''; }
+
+  function syncPolicy() {
+    var st = window.chatState || {};
+    var cid = st.conversationId;
+    if (!cid) { _policyCid = null; _policy = null; return; }
+    if (_policyCid !== cid) { _policyCid = cid; _policy = null; _policyAt = 0; lastSig = ''; }
+    if (_policyBusy || Date.now() - _policyAt < 4000) return;
+    _policyBusy = true;
+    _policyAt = Date.now();
+    fetch('/messages/' + encodeURIComponent(cid) + '/delegation-policy', {
+      headers: { Authorization: 'Bearer ' + authToken() }
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      var changed = !_policy || _policy.policy !== d.policy;
+      _policy = d;
+      try { localStorage.setItem('sases_delegation_policy', d.policy || 'auto'); } catch (e) {}
+      if (changed) { lastSig = ''; render(); }
+      window.dispatchEvent(new CustomEvent('sases_delegation_policy', { detail: d }));
+    }).catch(function () {}).finally(function () { _policyBusy = false; });
+  }
 
   function css() {
     if (document.getElementById('context-chips-style')) return;
@@ -15,6 +41,7 @@ import { t } from './i18n.js';
       'padding:2px 8px;border-radius:10px;background:#eef4ff;color:#1a5fb4;font-size:11px;',
       'white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#context-chips .ctx-chip.perm{background:#eef7ee;color:#2e7d32}',
+      '#context-chips .ctx-chip.delegation{background:#f3eefc;color:#5b3b8c}',
       '#context-chips .ctx-chip .x{cursor:pointer;color:#888;font-weight:600}',
       '#context-chips .ctx-chip.clickable{cursor:pointer}'
     ].join('');
@@ -44,6 +71,9 @@ import { t } from './i18n.js';
     atts.forEach(function (a, i) {
       items.push({ id: 'att' + i, text: t('cc_att_prefix') + (a.name || t('cc_file')), kind: 'att', index: i });
     });
+    if (_policy && _policy.policy === 'prefer_self') {
+      items.push({ id: 'delegation', text: '主 AGI 自行处理子 AGI 问题', kind: 'delegation' });
+    }
     var aid = st.senderAgentId || st.agentId;
     // 智能体信息统一放在输入区切换按钮/标题，输入区不再重复渲染 🤖 provider
     var perms = {};
@@ -61,9 +91,9 @@ import { t } from './i18n.js';
     box.innerHTML = '';
     items.forEach(function (it) {
       var el = document.createElement('span');
-      el.className = 'ctx-chip' + (it.kind === 'perm' ? ' perm clickable' : '');
+      el.className = 'ctx-chip' + (it.kind === 'perm' ? ' perm clickable' : '') + (it.kind === 'delegation' ? ' delegation clickable' : '');
       el.textContent = it.text;
-      if (it.kind === 'quote' || it.kind === 'att') {
+      if (it.kind === 'quote' || it.kind === 'att' || it.kind === 'delegation') {
         var x = document.createElement('span');
         x.className = 'x';
         x.textContent = '×';
@@ -73,6 +103,20 @@ import { t } from './i18n.js';
             st.pendingQuote = null;
             var qb = document.getElementById('quote-bar');
             if (qb) qb.style.display = 'none';
+          } else if (it.kind === 'delegation') {
+            var cid = st.conversationId;
+            if (cid) {
+              fetch('/messages/' + encodeURIComponent(cid) + '/delegation-policy', {
+                method: 'DELETE', headers: { Authorization: 'Bearer ' + authToken() }
+              }).then(function () {
+                _policy = { policy: 'auto', active: false };
+                try { localStorage.setItem('sases_delegation_policy', 'auto'); } catch (e) {}
+                _policyAt = Date.now();
+                lastSig = '';
+                render();
+              }).catch(function () {});
+            }
+            return;
           } else if (atts.length > it.index) {
             atts.splice(it.index, 1);
           }
@@ -103,8 +147,11 @@ import { t } from './i18n.js';
       }
     }
     render();
+    syncPolicy();
     setInterval(render, 1200);
+    setInterval(syncPolicy, 5000);
     window.addEventListener('sases_context_changed', function () { lastSig = ''; render(); });
+    window.addEventListener('sases_delegation_policy', function () { lastSig = ''; render(); });
   }
 
   if (document.readyState === 'loading') {

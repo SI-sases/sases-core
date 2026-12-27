@@ -1,12 +1,12 @@
-// static/service-worker.js
-const CACHE_NAME = 'sases-cache-v200';
+﻿// static/service-worker.js
+const CACHE_NAME = 'sases-cache-v206';
 const STATIC_ASSETS = [
   '/static/index.html',
   '/static/offline.html',
   '/static/app.html?v=20261227-perm1',
   '/static/app_shell.html',
   '/static/transfer.html?v=20261221c',
-  '/static/dist/app.min.js?v=20261227-p0-process3',
+  '/static/dist/app.min.js?v=20261227-p0-quote3',
   '/static/modules/mobile_control_agent.js?v=20261226-remoteui8',
   '/static/file_reference.js?v=20261225-fileref1',
   '/static/favicon.svg',
@@ -22,7 +22,7 @@ const STATIC_ASSETS = [
   '/static/modules/utils.js'
 ];
 
-// 安装：预缓存静态资源
+// 瀹夎锛氶缂撳瓨闈欐€佽祫婧?
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -32,7 +32,7 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// 激活：清理旧缓存
+// 婵€娲伙細娓呯悊鏃х紦瀛?
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -44,26 +44,26 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// 请求拦截：只处理 http/https 请求，静态资源缓存优先，API 网络优先
+// 璇锋眰鎷︽埅锛氬彧澶勭悊 http/https 璇锋眰锛岄潤鎬佽祫婧愮紦瀛樹紭鍏堬紝API 缃戠粶浼樺厛
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 忽略非 http/https 协议（如 chrome-extension://）
+  // 蹇界暐闈?http/https 鍗忚锛堝 chrome-extension://锛?
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return;
   }
 
-  // 跳过跨域请求（unpkg / cdn 等），交给浏览器直接处理
+  // 璺宠繃璺ㄥ煙璇锋眰锛坲npkg / cdn 绛夛級锛屼氦缁欐祻瑙堝櫒鐩存帴澶勭悊
   if (url.origin !== location.origin) {
     return;
   }
 
-  // 只缓存静态资源；节点图、任务、场景、feature flags 等动态接口全部直连网络
+  // 鍙紦瀛橀潤鎬佽祫婧愶紱鑺傜偣鍥俱€佷换鍔°€佸満鏅€乫eature flags 绛夊姩鎬佹帴鍙ｅ叏閮ㄧ洿杩炵綉缁?
   if (!url.pathname.startsWith('/static/')) {
     return;
   }
 
-  // 不缓存 API 请求
+  // 涓嶇紦瀛?API 璇锋眰
   if (
     url.pathname.startsWith('/token') ||
     url.pathname.startsWith('/agent') ||
@@ -131,6 +131,7 @@ self.addEventListener('notificationclick', function (event) {
     if (clients.openWindow) return clients.openWindow(url);
   }));
 });
+
 
 
 

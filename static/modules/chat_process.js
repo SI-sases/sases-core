@@ -159,11 +159,15 @@
     } else if (!active && !_manual) {
       _collapsed = true;
     }
-    const steps = (data.steps || []).filter(function (s) {
+    const parts = Array.isArray(data.parts) ? data.parts : [];
+    const steps = (parts.length ? parts.filter(function (p) { return p.kind === 'step'; })
+      : (data.steps || [])).filter(function (s) {
       return s.tool || s.event_type === 'run_end';
     });
-    const children = data.children || [];
-    const approvals = data.approvals || [];
+    const children = parts.length ? parts.filter(function (p) { return p.kind === 'child'; })
+      .map(function (p) { return Object.assign({}, p, { id: p.run_id }); }) : (data.children || []);
+    const approvals = parts.length ? parts.filter(function (p) { return p.kind === 'approval'; })
+      : (data.approvals || []);
     const statusMap = {
       completed: '已完成', failed: '失败', cancelled: '已取消', interrupted: '已中断',
       partial: '部分完成', awaiting_approval: '等待审批', awaiting_user: '等待回复',
