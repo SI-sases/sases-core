@@ -553,6 +553,27 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
         raise HTTPException(status_code=502, detail="主 AGI 暂时不可用：" + (str(exc) or type(exc).__name__)) from exc
 
 
+class NodeGapDecisionBody(BaseModel):
+    decision: str
+    note: str = ""
+
+
+@router.post("/{graph_uid}/node-gaps/{gap_id}/decision")
+async def graph_node_gap_decision(graph_uid: str, gap_id: int, body: NodeGapDecisionBody,
+                                  user_id: int = Depends(_user)):
+    g = node_graph_service.get_graph(_sid(user_id), graph_uid)
+    if not g:
+        raise HTTPException(status_code=404, detail="graph not found")
+    from ..services import node_gap_service
+    try:
+        return node_gap_service.decide(_sid(user_id), graph_uid, gap_id,
+                                       body.decision, body.note)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("/{graph_uid}/node-gaps")
 async def graph_node_gaps(graph_uid: str, limit: int = Query(20, ge=1, le=100),
                            user_id: int = Depends(_user)):

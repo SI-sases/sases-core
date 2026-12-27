@@ -33,6 +33,15 @@ def ensure_schema() -> None:
             )
             """
         )
+        for name, ddl in (
+            ("decision", "TEXT NOT NULL DEFAULT 'pending'"),
+            ("decision_note", "TEXT NOT NULL DEFAULT ''"),
+            ("decided_at", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            try:
+                cur.execute("ALTER TABLE node_gaps ADD COLUMN " + name + " " + ddl)
+            except Exception:
+                pass
 
 
 def record(owner_sases_id: str, graph_uid: str, message: str,
@@ -72,6 +81,7 @@ def record(owner_sases_id: str, graph_uid: str, message: str,
             "conversation_id": conversation_id, "message": text[:4000],
             "requirement": str(requirement or "")[:2000], "error_code": str(error_code or "NODE_GAP"),
             "feedback_id": feedback_id,
+            "decision": "pending", "decision_note": "", "decided_at": "",
             "status": "open", "created_at": now, "updated_at": now}
 
 
@@ -80,12 +90,44 @@ def list_open(owner_sases_id: str, graph_uid: str, limit: int = 20) -> list[dict
     with db_cursor() as cur:
         cur.execute(
             "SELECT id,owner_sases_id,graph_uid,conversation_id,message,requirement,"
-            "error_code,status,created_at,updated_at FROM node_gaps "
+            "error_code,status,decision,decision_note,decided_at,created_at,updated_at FROM node_gaps "
             "WHERE owner_sases_id=? AND graph_uid=? AND status='open' "
             "ORDER BY id DESC LIMIT ?",
             (str(owner_sases_id), str(graph_uid), max(1, min(int(limit or 20), 100))),
         )
         return [dict(r) for r in cur.fetchall()]
+
+
+DECISIONS = ("pending", "existing_node", "compose_subgraph", "request_new_node", "defer")
+
+
+def decide(owner_sases_id: str, graph_uid: str, gap_id: int, decision: str,
+           note: str = "") -> dict:
+    ensure_schema()
+    value = str(decision or "").strip().lower()
+    if value not in DECISIONS:
+        raise ValueError("invalid node gap decision")
+    with db_cursor(commit=True) as cur:
+        row = cur.execute(
+            "SELECT id FROM node_gaps WHERE id=? AND owner_sases_id=? AND graph_uid=? AND status='open'",
+            (int(gap_id), str(owner_sases_id), str(graph_uid)),
+        ).fetchone()
+        if not row:
+            raise KeyError("node gap not found")
+        now = _now()
+        cur.execute(
+            "UPDATE node_gaps SET decision=?, decision_note=?, decided_at=?, updated_at=? "
+            "WHERE id=? AND owner_sases_id=? AND graph_uid=?",
+            (value, str(note or "")[:2000], now, now, int(gap_id),
+             str(owner_sases_id), str(graph_uid)),
+        )
+        out = cur.execute(
+            "SELECT id,owner_sases_id,graph_uid,conversation_id,message,requirement,"
+            "error_code,status,decision,decision_note,decided_at,created_at,updated_at "
+            "FROM node_gaps WHERE id=?",
+            (int(gap_id),),
+        ).fetchone()
+        return dict(out)
 
 
 def resolve(owner_sases_id: str, gap_id: int) -> bool:

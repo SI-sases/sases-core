@@ -28,6 +28,26 @@ def test_gap_creates_deduped_feedback(tmp_path, monkeypatch):
     assert rows[0]["source"] == "node_graph"
 
 
+def test_gap_decision_is_persisted(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    gap = node_gap_service.record("owner", "g1", "缺少所需节点")
+    out = node_gap_service.decide("owner", "g1", gap["id"], "compose_subgraph", "use two existing nodes")
+    assert out["decision"] == "compose_subgraph"
+    assert out["decision_note"] == "use two existing nodes"
+    row = node_gap_service.list_open("owner", "g1")[0]
+    assert row["decision"] == "compose_subgraph"
+
+
+def test_invalid_gap_decision_rejected(tmp_path, monkeypatch):
+    _db(tmp_path, monkeypatch)
+    gap = node_gap_service.record("owner", "g1", "缺少所需节点")
+    try:
+        node_gap_service.decide("owner", "g1", gap["id"], "invent_node")
+        raise AssertionError("expected ValueError")
+    except ValueError as exc:
+        assert "invalid" in str(exc)
+
+
 def test_resolve_gap(tmp_path, monkeypatch):
     _db(tmp_path, monkeypatch)
     gap = node_gap_service.record("owner", "g1", "缺少节点")
