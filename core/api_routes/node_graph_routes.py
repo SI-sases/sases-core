@@ -463,6 +463,11 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
                 print("[graph-chat] direct fallback failed: " + str(exc))
         g2 = node_graph_service.get_graph(_sid(user_id), graph_uid) or g
         changed = int(g2.get("version") or 0) != int(before_version or 0)
+        if node_chat_service.is_node_gap_text(reply):
+            return {"conversation_id": int(cid), "reply": reply, "user_message": body.content,
+                    "run_id": res.get("run_id") or "", "status": "blocked",
+                    "error_code": "NODE_GAP", "ops": [],
+                    "graph_changed": changed, "version": g2.get("version")}
         if not changed:
             _fallback_type = ""
             _text = body.content.lower()

@@ -2,9 +2,20 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from core.db import db_cursor
 from core.services import node_graph_service
+
+_NODE_GAP_RE = re.compile(
+    r"NODE_GAP|(?:缺少|没有|缺|不存在).{0,12}(?:节点|能力)|节点.{0,8}(?:不存在|缺失|不支持|没有)",
+    re.I,
+)
+
+
+def is_node_gap_text(text: str) -> bool:
+    """Detect an explicit missing-node/capability answer from the main AGI."""
+    return bool(_NODE_GAP_RE.search(str(text or "")))
 
 
 def ensure_schema() -> None:
