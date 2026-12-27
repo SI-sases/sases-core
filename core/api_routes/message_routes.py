@@ -282,6 +282,7 @@ async def stream_message(body: StreamMessageRequest, user_id: int = Depends(get_
                     content=_text, sender_agent_id=body.sender_agent_id,
                     quote_content=body.quote_content,
                     references=body.references,
+                    attachments=body.attachments,
                     enabled_skill_ids=body.enabled_skill_ids,
                     max_steps=16, agent_mode="strict", permissions=body.permissions,
                     on_token=_on_token))

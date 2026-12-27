@@ -33,3 +33,13 @@ def test_jfif_is_supported_image_extension():
     from core.services import upload_service
     assert upload_service.ALLOWED_EXT[".jfif"] == "image"
     assert upload_service.MIME_MAP[".jfif"] == "image/jpeg"
+
+
+def test_structured_attachments_become_model_context(monkeypatch):
+    monkeypatch.setattr(attachments, "_enrich_attachment", lambda s: "ENRICHED:" + s)
+    ctx = attachments.attachments_ai_context([
+        {"type": "image", "url": "/uploads/a.png", "name": "a.png"},
+        {"type": "file", "url": "/uploads/b.txt", "name": "b.txt", "size": 12},
+    ])
+    assert "ENRICHED:[IMAGE]:/uploads/a.png" in ctx
+    assert "ENRICHED:[FILE]:/uploads/b.txt|b.txt|12" in ctx

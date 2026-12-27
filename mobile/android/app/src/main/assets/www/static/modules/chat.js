@@ -605,52 +605,49 @@ async function promptSendMessage(payload) {
   throw new Error('等待执行超时（120 秒），可重试');
 }
 
-async function sendMessage() {
+async function _sendMessageInner() {
   const input = document.getElementById('chat-input');
 
-  // 附件：每个独立发一条消息 / Message（参考微信）
+  // 附件与文字属于同一个用户 turn：先上传，收集元数据，最后只发一次消息。
+  let _uploadedAttachments = [];
   if (chatState.pendingAttachments && chatState.pendingAttachments.length) {
     const atts = [...chatState.pendingAttachments];
-    chatState.pendingAttachments = [];
-    if (typeof window.__sasesClearAttachment === 'function') window.__sasesClearAttachment();
+    const uploaded = [];
     for (const att of atts) {
       try {
-        let content = '';
         if (att.type === 'image') {
           const res = await api.uploadImage(att.file);
-          if (res && res.url) content = '[IMAGE]:' + res.url;
+          if (!res || !res.url) throw new Error('upload failed');
+          uploaded.push({ type: 'image', url: res.url, name: att.name || '', size: att.size || 0, mime_type: res.mime_type || '' });
         } else {
           const res = await api.uploadFile(att.file);
-          if (res && res.url) content = '[FILE]:' + res.url + '|' + att.name + '|' + att.size;
-        }
-        if (content) {
-          appendMessage('user', content, chatState.senderAgentId ? t('chat.sender.agent') : t('chat.sender.me'), null, new Date().toISOString(), false, chatState);
-          await api.sendMessage({
-            conversation_id: chatState.conversationId,
-            agent_id: chatState.agentId,
-            content: content,
-            sender_agent_id: chatState.senderAgentId,
-            mode: chatState.mode
-          });
+          if (!res || !res.url) throw new Error('upload failed');
+          uploaded.push({ type: 'file', url: res.url, name: att.name || res.original_name || '', size: att.size || 0, mime_type: res.mime_type || '' });
         }
       } catch (e) {
         alert(t('chat.upload_failed') + ' / Failed: ' + (e.message || ''));
+        // Keep the draft/reference; do not publish a half-uploaded turn.
+        return;
       }
     }
+    _uploadedAttachments = uploaded;
+    chatState.pendingAttachments = [];
+    if (typeof window.__sasesClearAttachment === 'function') window.__sasesClearAttachment();
   }
 
   let text = input.value.trim();
-  if (!text) {
+  if (!text && !_uploadedAttachments.length) {
     updateSendButtonVisibility();
     return;
   }
+  if (!text && _uploadedAttachments.length) text = '[附件]';
 
   if (/^(重试|再试一次|换方案)$/.test(text) && window.__sasesLastFailedText) {
     const _retryText = window.__sasesLastFailedText;
     const _alt = text === '换方案';
     window.__sasesLastFailedText = null;
     input.value = _alt ? (_retryText + '\n（请换一种方法，不要重复刚才的步骤）') : _retryText;
-    return sendMessage();
+    return _sendMessageInner();
   }
 
   if (chatState.agentId === '__main_agi__' && /^(反馈列表|待处理反馈)$/.test(text)) {
@@ -738,7 +735,7 @@ async function sendMessage() {
   }
 
   const tempId = 'temp-' + Date.now();
-  appendMessage('user', text, chatState.senderAgentId ? t('chat.sender.agent') : t('chat.sender.me'), tempId, new Date().toISOString(), true, chatState);
+  appendMessage('user', text, chatState.senderAgentId ? t('chat.sender.agent') : t('chat.sender.me'), tempId, new Date().toISOString(), true, chatState, 'standard', _uploadedAttachments);
   input.value = '';
   updateSendButtonVisibility();
   const _workingCard = showWorkingCard(text, async (steerText) => {
@@ -869,11 +866,12 @@ async function sendMessage() {
       multi_agent: (localStorage.getItem('sases_exec_mode') || 'single') !== 'single',
       subagent_agent_id: localStorage.getItem('sases_subagent_agent_id') || null,
       quote_content: _q || null,
-      references: _refs
+      references: _refs,
+      attachments: _uploadedAttachments
     };
     let data = null, _streamed = false;
     try { window._showStopBtn && window._showStopBtn('conv'); } catch (e) {}
-    if (chatState.conversationId && localStorage.getItem('sases_chat_protocol') === 'events') {
+    if (chatState.conversationId && localStorage.getItem('sases_chat_protocol') === 'events' && !_uploadedAttachments.length) {
       data = await promptSendMessage(_payload);
       _streamed = false;
     } else if (chatState.conversationId && localStorage.getItem('sases_stream') !== '0') {
@@ -959,6 +957,14 @@ async function sendMessage() {
     clearInterval(_progressTimer);
     if (!_workingFailed && _workingCard) _workingCard.done();
   }
+}
+
+let _sasesSendInFlight = false;
+async function sendMessage() {
+  if (_sasesSendInFlight) return;
+  _sasesSendInFlight = true;
+  try { return await _sendMessageInner(); }
+  finally { _sasesSendInFlight = false; }
 }
 
 // ========== 草稿任务 / Task编辑器 / 草稿任务 / Task编辑器 ==========

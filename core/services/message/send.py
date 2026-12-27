@@ -14,8 +14,49 @@ from .ingest import classify_task_type as _classify_task_type, fallback_conversa
 from .constants import REQUIRE_TASK_CONFIRMATION, COMMAND_PREFIX_MAP, DRAFT_PREFIXES
 from .conversations import create_conversation, get_messages, mark_conversation_read
 from .model_call import call_model_with_config
-from .attachments import _enrich_attachment, image_data_uri
+from .attachments import _enrich_attachment, attachments_ai_context, image_data_uri
 from ..file_reference_service import reference_instruction, normalize_file_references
+
+_CONVERSATION_ROOT_LOCKS = {}
+
+
+def _conversation_root_lock(conversation_id):
+    key = int(conversation_id or 0)
+    lock = _CONVERSATION_ROOT_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _CONVERSATION_ROOT_LOCKS[key] = lock
+    return lock
+
+
+async def _wait_for_conversation_idle(conversation_id, timeout=None):
+    """Wait until no root run is executing or waiting for a decision.
+
+    This is the local single-writer guard for chat turns.  It lets a second
+    message wait for the active root run instead of creating a concurrent root
+    run.  The per-conversation lock in send_message serializes the check and
+    the start, so two simultaneous HTTP requests cannot both observe idle.
+    """
+    import time
+    limit = float(timeout if timeout is not None else os.getenv("SASES_TURN_WAIT_SECONDS", "600") or 600)
+    deadline = time.monotonic() + max(1.0, limit)
+    while True:
+        with db_cursor() as cur:
+            cur.execute(
+                "SELECT id,status FROM supervisor_runs WHERE conversation_id=? AND role='root' "
+                "AND status IN ('running','queued','awaiting_approval','awaiting_user') "
+                "ORDER BY id DESC LIMIT 1",
+                (int(conversation_id),),
+            )
+            row = cur.fetchone()
+        if not row:
+            return True
+        if time.monotonic() >= deadline:
+            print("[single-writer] wait timeout cid=" + str(conversation_id) +
+                  " active=" + str(dict(row)))
+            return False
+        await asyncio.sleep(0.5)
+
 
 def _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, att_str, references=None, permissions=None):
     """Persist a user turn once for routes that return before the legacy insert."""
@@ -417,7 +458,8 @@ async def send_message(
         try:
             from . import direct_channel as _dc_rt
             if (_dc_rt.is_local_path_request(content)
-                    and not _dc_rt.is_complex_local_path(content)):
+                    and not _dc_rt.is_complex_local_path(content)
+                    and not attachments):
                 _dok, _dreply = await _dc_rt.try_direct(content, user_id=user_id, conversation_id=conversation_id)
                 if _dok:
                     _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references)
@@ -456,22 +498,51 @@ async def send_message(
                     _ai_content = _enrich_attachment(_ai_content)
                 except Exception as _e_img_rt:
                     print("[message] agent image enrich failed: " + str(_e_img_rt))
-            _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references,
-                               permissions=permissions)
-            _rt = await start_root(
-                user_id, conversation_id, _ai_content,
-                supervisor_id=sender_agent_id or agent_id or "sases_assistant",
-                source="chat",
-                agent_id=agent_id,
-                multi_agent=multi_agent,
-                subagent_agent_id=subagent_agent_id,
-                max_steps=(max_steps if (max_steps and max_steps > 0) else 24),
-                allowed_tool_ids=enabled_tool_ids,
-                permissions=permissions,
-                mcp_ids=enabled_mcp_ids,
-                budget_tokens=budget_tokens,
-                timeout_seconds=timeout_seconds,
-            )
+            if attachments:
+                try:
+                    _att_ctx = attachments_ai_context(attachments)
+                except Exception as _e_att_rt:
+                    print("[message] attachment context failed: " + str(_e_att_rt))
+                    _att_ctx = ""
+                if _att_ctx:
+                    _ai_content = (str(_ai_content or "") + "\n\n" + _att_ctx).strip()
+            async with _conversation_root_lock(conversation_id):
+                if not await _wait_for_conversation_idle(conversation_id):
+                    _timeout_reply = "当前会话还有任务运行或等待审批，请先处理后再发送。"
+                    _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str,
+                                       references, permissions=permissions)
+                    with db_cursor(commit=True) as _cur_busy:
+                        _cur_busy.execute(
+                            "INSERT INTO messages (conversation_id, sender, content, sender_agent_id, msg_type, attachments) "
+                            "VALUES (?, 'assistant', ?, ?, ?, ?)",
+                            (conversation_id, _timeout_reply, sender_agent_id or 'sases_assistant_2', msg_type, _att_str))
+                        _cur_busy.execute("UPDATE conversations SET updated_at=? WHERE id=?",
+                                          (datetime.now().isoformat(), conversation_id))
+                    return {
+                        "conversation_id": conversation_id,
+                        "user_message": content,
+                        "assistant_reply": _timeout_reply,
+                        "agent_id": agent_id,
+                        "sender_agent_id": sender_agent_id,
+                        "mode": mode,
+                        "agent_runtime": "agent_loop",
+                    }
+                _persist_user_turn(conversation_id, content, sender_agent_id, msg_type, _att_str, references,
+                                   permissions=permissions)
+                _rt = await start_root(
+                    user_id, conversation_id, _ai_content,
+                    supervisor_id=sender_agent_id or agent_id or "sases_assistant",
+                    source="chat",
+                    agent_id=agent_id,
+                    multi_agent=multi_agent,
+                    subagent_agent_id=subagent_agent_id,
+                    max_steps=(max_steps if (max_steps and max_steps > 0) else 24),
+                    allowed_tool_ids=enabled_tool_ids,
+                    permissions=permissions,
+                    mcp_ids=enabled_mcp_ids,
+                    budget_tokens=budget_tokens,
+                    timeout_seconds=timeout_seconds,
+                )
             _rt_reply = ((_rt.get("loop") or {}).get("content") or "").strip()
             print("[agent_runtime] completed run_id=" + str(_rt.get("run_id")) +
                   " status=" + str(_rt.get("status")) + " reply_len=" + str(len(_rt_reply)))

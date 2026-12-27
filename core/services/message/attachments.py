@@ -5,6 +5,42 @@ from datetime import datetime
 from ...db import db_cursor
 from .model_call import call_model_with_config
 
+def attachments_ai_context(attachments):
+    """Turn structured chat attachments into model-readable context.
+
+    The client sends one user turn with a text body plus an attachments list.
+    Image attachments are normalized/described through the vision path instead
+    of leaking the internal [IMAGE]: marker to the text agent.
+    """
+    if not isinstance(attachments, list):
+        return ""
+    parts = []
+    for att in attachments[:12]:
+        if not isinstance(att, dict):
+            continue
+        url = str(att.get("url") or att.get("path") or "").strip()
+        if not url:
+            continue
+        kind = str(att.get("type") or att.get("kind") or "").lower()
+        mime = str(att.get("mime_type") or "").lower()
+        name = str(att.get("name") or att.get("original_name") or "")
+        size = att.get("size") or att.get("size_bytes") or 0
+        low = url.lower()
+        is_image = kind == "image" or mime.startswith("image/") or low.endswith(
+            (".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".gif", ".webp", ".bmp", ".svg")
+        )
+        try:
+            if is_image:
+                parts.append(_enrich_attachment("[IMAGE]:" + url))
+            else:
+                parts.append(_enrich_attachment(
+                    "[FILE]:" + url + "|" + name + "|" + str(size)
+                ))
+        except Exception as exc:
+            parts.append("[附件无法读取: " + str(exc)[:200] + "]")
+    return "\n\n".join(p for p in parts if p)
+
+
 def _enrich_attachment(content):
     """[IMAGE]:/[FILE]: 消息 → 附加内容描述，供模型理解"""
     import os as _os, base64 as _b64, glob as _glob

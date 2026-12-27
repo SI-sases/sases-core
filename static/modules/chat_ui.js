@@ -228,6 +228,37 @@ export function createMessageElement(role, content, senderName, messageId, timeI
     bubble.textContent = content;
   }
 
+  // Mixed attachments + text in one user turn (DSH-style content parts).
+  if (Array.isArray(attachments) && attachments.length && msg_type === 'standard') {
+    if (content === '[附件]') bubble.textContent = '';
+    const attWrap = document.createElement('div');
+    attWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
+    attachments.forEach(function (att) {
+      const url = (att && (att.url || att.path)) || '';
+      if (!url) return;
+      const kind = String((att && (att.type || att.kind)) || '').toLowerCase();
+      const mime = String((att && att.mime_type) || '').toLowerCase();
+      const isImg = kind === 'image' || mime.startsWith('image/') || /\.(png|jpe?g|jfif|gif|webp|bmp|svg)(\?|$)/i.test(url);
+      if (isImg) {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = (att && att.name) || 'image';
+        img.style.cssText = 'max-width:180px;max-height:160px;border-radius:8px;cursor:pointer;display:block;';
+        img.onclick = function () { showImagePreview(url); };
+        attWrap.appendChild(img);
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = '📎 ' + ((att && att.name) || 'file');
+        a.style.cssText = 'font-size:12px;color:#2563eb;text-decoration:none;background:#eef4ff;padding:4px 7px;border-radius:6px;';
+        attWrap.appendChild(a);
+      }
+    });
+    if (attWrap.childNodes.length) bubble.appendChild(attWrap);
+  }
+
   if (role === 'user') {
     wrapper.appendChild(bubble);
     wrapper.appendChild(avatar);
