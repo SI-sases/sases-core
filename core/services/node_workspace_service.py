@@ -420,6 +420,7 @@ def review_node(node_uid: str, action: str, reviewer_sases_id: str, note: str = 
         with db_cursor(commit=True) as cur:
             cur.execute("UPDATE node_reviews SET status='approved',reviewed_at=?,reviewer_sases_id=?,note=? WHERE node_uid=?",
                         (time.strftime("%Y-%m-%dT%H:%M:%S"), reviewer_sases_id, note, node_uid))
+        _mark_publish_attempts_for_review(owner, graph_uid, "approved")
         return {"ok": True, "node_uid": node_uid, "review_status": "approved", "listing": listing}
     if action == "reject":
         manifest["review_status"] = "rejected"
@@ -445,6 +446,7 @@ def review_node(node_uid: str, action: str, reviewer_sases_id: str, note: str = 
                         (time.strftime("%Y-%m-%dT%H:%M:%S"), owner, graph_uid))
             cur.execute("UPDATE node_reviews SET status='rejected',reviewed_at=?,reviewer_sases_id=?,note=? WHERE node_uid=?",
                         (time.strftime("%Y-%m-%dT%H:%M:%S"), reviewer_sases_id, note, node_uid))
+        _mark_publish_attempts_for_review(owner, graph_uid, "rejected")
         return {"ok": True, "node_uid": node_uid, "review_status": "rejected"}
     raise ValueError("invalid review action")
 
@@ -538,6 +540,29 @@ def _finish_publish_attempt(attempt_id: int, status: str, result: dict | None = 
         )
 
 
+def _mark_publish_attempts_for_review(sases_id: str, graph_uid: str, review_status: str) -> None:
+    """Propagate review decisions to pending publish attempts, not just the manifest."""
+    from core.db import db_cursor
+    _ensure_publish_attempt_table()
+    with db_cursor(commit=True) as cur:
+        rows = cur.execute(
+            "SELECT id,result_json FROM node_publish_attempts "
+            "WHERE owner_sases_id=? AND graph_uid=? AND status='pending_review'",
+            (str(sases_id), str(graph_uid)),
+        ).fetchall()
+        for row in rows:
+            try:
+                result = json.loads(row["result_json"] or "{}")
+            except Exception:
+                result = {}
+            result["review_status"] = review_status
+            cur.execute(
+                "UPDATE node_publish_attempts SET status=?,result_json=?,updated_at=? WHERE id=?",
+                (review_status, json.dumps(result, ensure_ascii=False),
+                 time.strftime("%Y-%m-%dT%H:%M:%S"), int(row["id"])),
+            )
+
+
 def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1,
                   visibility: str = "public", allowed_callers: list[str] | None = None,
                   node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0,
@@ -557,7 +582,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
             node_kind, stake_credits, price)
     existing = _get_publish_attempt(sases_id, key)
     if existing:
-        if existing.get("status") == "completed":
+        if existing.get("status") in ("completed", "pending_review", "approved", "rejected"):
             result = json.loads(existing.get("result_json") or "{}")
             result["idempotent_replay"] = True
             result["idempotency_key"] = key
@@ -574,7 +599,8 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     except Exception as exc:
         _finish_publish_attempt(attempt_id, "failed", error=str(exc))
         raise
-    _finish_publish_attempt(attempt_id, "completed", result=result)
+    attempt_status = "pending_review" if str(result.get("review_status") or "") == "pending" else "completed"
+    _finish_publish_attempt(attempt_id, attempt_status, result=result)
     result["idempotency_key"] = key
     return result
 
