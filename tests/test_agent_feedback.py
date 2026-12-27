@@ -20,6 +20,8 @@ def test_record_and_classify(tmp_path, monkeypatch):
     assert fb.classify("Connection error. request paths: D:/不存在/retry6.txt") == "model_error"
     assert fb.classify("file not found: D:/不存在/retry6.txt") == "path_error"
     assert fb.classify("Invalid value for 'tool_call': no function named 'subagent'") == "tool_schema_error"
+    assert fb.classify("达到步数上限，未完成任务。 result_schema ...") == "step_limit"
+    assert fb.classify("本轮任务只读，只读工具已收起 result_schema ...") == "readonly_conflict"
     fid = fb.record(1, 2, "log_analyst", fb.classify("timeout"), "P1", {"line": 4}, "慢", "拆分")
     items = fb.list_items()
     assert items[0]["id"] == fid

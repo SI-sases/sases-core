@@ -20,6 +20,10 @@ def classify(text):
         return "model_error"
     if any(k in low for k in ("not found", "不存在", "路径")):
         return "path_error"
+    if ("达到步数上限" in low) or ("step limit" in low):
+        return "step_limit"
+    if ("只读" in low) and (("收起" in low) or ("冲突" in low)):
+        return "readonly_conflict"
     if any(k in low for k in ("timeout", "超时")):
         return "timeout"
     if any(k in low for k in ("schema", "no column", "column")):
