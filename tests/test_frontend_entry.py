@@ -14,6 +14,19 @@ def test_app_html_uses_built_bundle():
     assert "dist/app.min.js" in text
 
 
+def test_index_uses_current_bundle_and_auth_redirect():
+    text = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "dist/app.min.js" in text
+    assert "dist/app.v2.min.js" not in text
+    assert "login.html" in text and "sases_token" in text
+
+
+def test_index_v2_uses_current_bundle():
+    text = (ROOT / "index_v2.html").read_text(encoding="utf-8")
+    assert "dist/app.min.js" in text
+    assert "dist/app.v2.min.js" not in text
+
+
 def test_mobile_transfer_is_extracted():
     shell = (ROOT / "app_shell.html").read_text(encoding="utf-8")
     assert "mobile_transfer.js" in shell
