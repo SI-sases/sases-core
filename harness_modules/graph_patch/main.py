@@ -24,6 +24,18 @@ def run(params):
         if not g:
             return {"success": False, "error": "graph not found"}
         version = int(params.get("base_version") or g.get("version") or 1)
+        gap_ops = [op for op in ops if isinstance(op, dict) and str(op.get("op")) == "gap_decide"]
+        if gap_ops:
+            from core.services import node_gap_service
+            decisions = []
+            for op in gap_ops:
+                decisions.append(node_gap_service.decide(
+                    owner, uid, op.get("gap_id") or op.get("id"),
+                    op.get("decision") or "pending", op.get("note") or ""))
+            ops = [op for op in ops if not (isinstance(op, dict) and str(op.get("op")) == "gap_decide")]
+            if not ops:
+                return {"success": True, "graph_uid": uid, "graph_version": g.get("version"),
+                        "gap_decisions": decisions}
         for op in ops:
             if not isinstance(op, dict):
                 continue

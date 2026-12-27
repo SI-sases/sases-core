@@ -1,12 +1,33 @@
 {
   "id": "graph_patch",
-  "aliases": ["patch_node_graph"],
+  "aliases": [
+    "patch_node_graph"
+  ],
   "name": "修改节点图",
-  "description": "对节点图应用 add_node/move/update_node/remove/connect/disconnect。",
+  "description": "对节点图应用 add_node/move/update_node/remove/connect/disconnect。 也可用 {op:\"gap_decide\",gap_id,decision,note} 提交节点缺口决策，不修改图版本。",
   "version": "1.0.0",
-  "capabilities": ["node_graph_write"],
-  "permissions": ["restricted_file_write"],
+  "capabilities": [
+    "node_graph_write"
+  ],
+  "permissions": [
+    "restricted_file_write"
+  ],
   "entrypoint": "main.py",
   "node_type": "harness",
-  "params": {"graph_uid": {"type": "string", "required": true, "desc": "图 ID"}, "ops": {"type": "array", "required": true, "desc": "修改操作"}, "base_version": {"type": "int", "desc": "可选版本"}}
+  "params": {
+    "graph_uid": {
+      "type": "string",
+      "required": true,
+      "desc": "图 ID"
+    },
+    "ops": {
+      "type": "array",
+      "required": true,
+      "desc": "修改操作"
+    },
+    "base_version": {
+      "type": "int",
+      "desc": "可选版本"
+    }
+  }
 }

@@ -446,6 +446,20 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
              "修改图优先用 graph_patch，需要执行时用 graph_run。"
              "简单改图直接 graph_get → graph_patch → 回复，不要建 todo，不要读源码。")
     try:
+        from ..services import node_gap_service
+        _gaps = node_gap_service.list_open(_sid(user_id), graph_uid, limit=5)
+        if _gaps:
+            quote += ("\n开放节点缺口：" + json.dumps([
+                {"id": x.get("id"), "requirement": x.get("requirement") or "",
+                 "message": (x.get("message") or "")[:500], "decision": x.get("decision")}
+                for x in _gaps], ensure_ascii=False) +
+                "\n可用 graph_patch 的 gap_decide op 决策："
+                "{op:gap_decide,gap_id,decision,note}；"
+                "decision 取 existing_node/compose_subgraph/request_new_node/defer。"
+                "已有节点时可在同一次 graph_patch 中继续 add_node/connect。")
+    except Exception as exc:
+        print("[graph-chat] node gap context failed: " + str(exc))
+    try:
         res = await message_service.send_message(
             user_id=user_id, conversation_id=int(cid), agent_id=(body.agent_id or ""), content=body.content,
             quote_content=quote, references=body.references,
