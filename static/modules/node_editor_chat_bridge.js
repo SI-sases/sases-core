@@ -171,9 +171,7 @@
 
   // ---- wrapped chatAdd ----
   function bridgedChatAdd(role, text, attachments, quote, persist) {
-    if (!hostReady()) {
-      return state.origChatAdd.apply(this, arguments);
-    }
+    if (!hostReady()) return null;
     var body = getBody();
     if (!body) return;
     var refs = normalizeArray(quote);
@@ -192,9 +190,7 @@
 
   // ---- wrapped loadChat ----
   function bridgedLoadChat() {
-    if (!hostReady()) {
-      return state.origLoadChat.apply(this, arguments);
-    }
+    if (!hostReady()) return Promise.resolve();
     // Clear host message list BEFORE the original loadChat runs so stale
     // graph/conversation messages cannot linger.
     clearHostMessages();
@@ -219,9 +215,7 @@
   }
 
   async function bridgedSendClick() {
-    if (!hostReady() || typeof state.origSendClick !== 'function') {
-      return state.origSendClick ? state.origSendClick.apply(this, arguments) : undefined;
-    }
+    if (!hostReady() || typeof state.origSendClick !== 'function') return undefined;
     var cmd = document.getElementById('cmd');
     var text = cmd ? String(cmd.value || '').trim() : '';
     // Keep ChatView draft state in sync with the node editor's arrays at the
@@ -236,18 +230,14 @@
   }
 
   function bridgedRenderQuote() {
-    if (!hostReady()) {
-      return state.origRenderQuote ? state.origRenderQuote.apply(this, arguments) : undefined;
-    }
+    if (!hostReady()) return;
     var refs = getChatRefs() || [];
     state.view.setDraftReferences(refs);
     setQuoteBarsVisibility(refs);
   }
 
   function bridgedRenderAttachBar() {
-    if (!hostReady()) {
-      return state.origRenderAttachBar ? state.origRenderAttachBar.apply(this, arguments) : undefined;
-    }
+    if (!hostReady()) return;
     var atts = getChatAttachments() || [];
     state.view.setDraftAttachments(atts);
   }
@@ -349,6 +339,11 @@
 
   window.SASESNodeEditorChatBridge = {
     init: init,
+    ready: function () {
+      if (state.ready) return Promise.resolve(true);
+      var p = state.loading || init();
+      return Promise.resolve(p).then(function () { return !!state.ready; });
+    },
     isEnabled: function () { return state.enabled; },
     isReady: function () { return hostReady(); },
     getView: function () { return state.view; },
