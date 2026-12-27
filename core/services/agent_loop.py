@@ -201,6 +201,16 @@ def _is_write_task(goal):
                                    "重构", "实现", "添加", "部署", "安装", "执行"))
 
 
+_LEGACY_BROWSER_SCHEMA_IDS = {
+    "browser.fill",
+    "browser.wait_for",
+    "browser.extract",
+    "browser.click_element",
+    "browser.visual_click",
+    "browser.click_at",
+}
+
+
 def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=False, profile="main"):
     from core.harness_runtime import harness_runtime
     from .fast_agent import tool_schema
@@ -229,6 +239,8 @@ def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=
                     (profile == "sub" and str(_spec.id) == "adapter.list")):
                 continue
             _spec_id = str(_spec.id)
+            if _spec_id in _LEGACY_BROWSER_SCHEMA_IDS:
+                continue
             if _allowed is not None and _spec_id not in _allowed and _spec_id.replace(".", "_") not in _allowed:
                 continue
             _input = _spec.input_schema or {}
