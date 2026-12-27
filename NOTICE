@@ -1,0 +1,17 @@
+﻿SASES Core
+Copyright (C) 2026 SASES Project
+
+SASES Core is free software licensed under the GNU Affero General Public
+License, version 3 only (AGPL-3.0-only). See LICENSE for the full terms.
+
+This distribution includes third-party components. Their licenses and
+copyright notices remain with the respective upstream projects. A generated
+inventory is provided in THIRD_PARTY_LICENSES.md; the authoritative license
+texts are supplied with the installed distributions.
+
+The PyQt6 desktop launcher is maintained separately in SI-sases/sases-desktop
+under GPLv3; it is not part of sases-core. Closed-source commercial desktop
+distribution requires separate SASES and PyQt6 commercial licenses.
+
+SASES is not affiliated with or endorsed by any model provider or social
+platform.
