@@ -382,6 +382,29 @@ async def _stream_completion(_client, _model, req_messages, schemas, tool_choice
     return _Resp(_Msg("".join(text_parts), tool_calls or None), usage)
 
 
+def _restrict_child_tasks(tasks, allowed_tool_ids):
+    """Never let a child obtain harness tools outside the parent allow-list."""
+    if allowed_tool_ids is None:
+        return list(tasks or [])
+    parent_allow = {str(x) for x in allowed_tool_ids}
+    out = []
+    for task in tasks or []:
+        if not isinstance(task, dict):
+            out.append(task)
+            continue
+        item = dict(task)
+        requested = item.get("tools")
+        if requested is None:
+            item["tools"] = sorted(parent_allow)
+        else:
+            try:
+                item["tools"] = [str(x) for x in requested if str(x) in parent_allow]
+            except Exception:
+                item["tools"] = []
+        out.append(item)
+    return out
+
+
 def _strip_stale_subtask_summary(content, subagent_calls):
     """Remove a fabricated subtask table when this run created no children.
 
@@ -1256,7 +1279,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                     if not run_id or (_row_b and int(_row_b["depth"] or 0) > 0):
                         text = "DENIED: subagent_batch is root-only"
                     else:
-                        _tasks = args.get("tasks") or []
+                        _tasks = _restrict_child_tasks(args.get("tasks") or [], allowed_tool_ids)
                         _res = await start_children(run_id, _tasks, args.get("max_parallel") or 3)
                         _out = []
                         for _r in _res:
