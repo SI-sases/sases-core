@@ -3,21 +3,7 @@
 // 边界：只接管「槽位计算 / 挂载 / 右键·长按·dataset.longpress 去重 / 全局关闭菜单」，
 //       不接管 DOM 工厂（视觉）、菜单内容与业务动作（仍留在 discover.js），
 //       不接管画布 wheel / 平移 / pinch 手势。
-// 回滚：window.__SASES_SCENE_RENDERER__ === false 时 discover.js 走原内联分支。
 
-export const SCENE_RENDERER_FLAG = '__SASES_SCENE_RENDERER__';
-
-/** 开关默认开启；显式设为 false / 'false' 时回退旧内联分支。 */
-export function isSceneRendererEnabled() {
-  try {
-    const v = window[SCENE_RENDERER_FLAG];
-    return !(v === false || v === 'false');
-  } catch (e) {
-    return true;
-  }
-}
-
-// 槽位 kind 映射：必须与迁移前 sceneSlot 调用完全一致（scene_object → 'scene'，node → 'node'，task → 'task'，user → 'user'）。
 export const SLOT_KIND = Object.freeze({
   scene_object: 'scene',
   node: 'node',
@@ -135,8 +121,6 @@ export function consumeLongpress(el) {
 }
 
 export const SceneRenderer = {
-  FLAG: SCENE_RENDERER_FLAG,
-  isEnabled: isSceneRendererEnabled,
   normalize,
   layout,
   applySlot,

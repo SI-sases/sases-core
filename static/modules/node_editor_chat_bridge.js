@@ -281,7 +281,6 @@
 
   function init() {
     if (state.enabled || state.loading) return state.loading;
-    if (window.__NODE_EDITOR_CHATVIEW__ === false) return Promise.resolve(false);
     if (typeof window.chatAdd !== 'function' || typeof window.loadChat !== 'function') {
       return Promise.resolve(false);
     }

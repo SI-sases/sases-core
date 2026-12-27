@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { shareSystem } from './system_share.js';
-import { isSceneRendererEnabled, mount as sceneMount, bindInteractions, consumeLongpress } from './scene_renderer.js';
+import { mount as sceneMount, bindInteractions, consumeLongpress } from './scene_renderer.js';
 
 let initialized = false;
 
@@ -423,7 +423,6 @@ function renderSceneObjects(objects) {
   box.innerHTML = '';
   const sceneListAll = (objects || []).filter(o => o && o.visible_in_wisdom && o.node_id);
   const sceneList = sceneListAll.slice(0, 24);
-  const useRenderer = isSceneRendererEnabled();
   sceneList.forEach(function (o, sceneIndex) {
     const renderEl = function () {
       const el = document.createElement('button');
@@ -439,15 +438,7 @@ function renderSceneObjects(objects) {
       bindInteractions(el, { openMenu: function (x, y) { openSceneObjectMenu(o, x, y); } });
       return el;
     };
-    if (useRenderer) {
-      sceneMount(box, 'scene_object', o, sceneIndex, sceneList.length, { sceneSlot: sceneSlot, render: renderEl });
-      return;
-    }
-    const slot = sceneSlot('scene', o.node_uid || o.node_id || sceneIndex, sceneIndex, sceneList.length);
-    const el = renderEl();
-    el.style.left = slot.left + 'px';
-    el.style.top = slot.top + 'px';
-    box.appendChild(el);
+    sceneMount(box, 'scene_object', o, sceneIndex, sceneList.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 }
 
@@ -474,7 +465,6 @@ function renderMapNodes(mapData) {
     ringTotals[ring]++;
   });
 
-  const useRenderer = isSceneRendererEnabled();
   renderTasks.forEach((task, taskIndex) => {
     const ring = getTaskRing(task.distance_meters);
 
@@ -506,15 +496,7 @@ function renderMapNodes(mapData) {
       return node;
     };
 
-    if (useRenderer) {
-      sceneMount(container, 'task', task, taskIndex, renderTasks.length, { sceneSlot: sceneSlot, render: renderEl });
-      return;
-    }
-    const slot = sceneSlot('task', task.id, taskIndex, renderTasks.length);
-    const node = renderEl();
-    node.style.left = slot.left + 'px';
-    node.style.top = slot.top + 'px';
-    container.appendChild(node);
+    sceneMount(container, 'task', task, taskIndex, renderTasks.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 
   const moreTasks = mapData.tasks.slice(renderTasks.length);
@@ -974,7 +956,6 @@ async function renderDemoNodes(mapData) {
   const icons = (manifest && manifest.icons) || [];
   const renderIcons = icons;
   const rings = [300,300,300, 560,560,560,560, 880,880,880, 1150,1150,1150,1150];
-  const useRenderer = isSceneRendererEnabled();
   renderIcons.forEach(function (item, i) {
     const renderEl = function () {
       const el = document.createElement('div');
@@ -983,15 +964,7 @@ async function renderDemoNodes(mapData) {
       el.onclick = function (e) { e.stopPropagation(); alert(item.label + ' · Demo 用户节点'); };
       return el;
     };
-    if (useRenderer) {
-      sceneMount(users, 'user', item, i, renderIcons.length, { sceneSlot: sceneSlot, render: renderEl });
-      return;
-    }
-    const slot = sceneSlot('user', item.id || item.label || i, i, renderIcons.length);
-    const el = renderEl();
-    el.style.left = slot.left + 'px';
-    el.style.top = slot.top + 'px';
-    users.appendChild(el);
+    sceneMount(users, 'user', item, i, renderIcons.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 
   const demo = document.getElementById('map-demo-container');
@@ -1000,7 +973,6 @@ async function renderDemoNodes(mapData) {
   try {
     const facilities = (await api.listBaseFacilities()).facilities || [];
     const fvp = sceneViewport();
-    const useRenderer = isSceneRendererEnabled();
     const facilitySlot = function (kind, key, index) {
       const ang = -Math.PI / 2 + index * (Math.PI * 2 / 4) + 0.18;
       const radius = 190 + (index % 2) * 32;
@@ -1014,15 +986,7 @@ async function renderDemoNodes(mapData) {
         el.onclick = function () { alert('基础设施 Demo：暂未开放实际产出'); };
         return el;
       };
-      if (useRenderer) {
-        sceneMount(demo, 'facility', f, i, 4, { sceneSlot: facilitySlot, render: renderEl });
-        return;
-      }
-      const el = renderEl();
-      const slot = facilitySlot('facility', f.id || i, i);
-      el.style.left = slot.left + 'px';
-      el.style.top = slot.top + 'px';
-      demo.appendChild(el);
+      sceneMount(demo, 'facility', f, i, 4, { sceneSlot: facilitySlot, render: renderEl });
     });
   } catch (e) {}
   try {
@@ -1045,7 +1009,6 @@ async function renderDemoNodes(mapData) {
         if (window.__wisdomData) await renderDemoNodes(window.__wisdomData);
       } catch (e) {}
     };
-    const useRenderer = isSceneRendererEnabled();
     ms.forEach(function (m, i) {
       const renderEl = function () {
         const el = document.createElement('div');
@@ -1058,16 +1021,7 @@ async function renderDemoNodes(mapData) {
         });
         return el;
       };
-      const el = useRenderer
-        ? sceneMount(demo, 'node', m, i, ms.length, { sceneSlot: sceneSlot, render: renderEl })
-        : (function () {
-            const slot = sceneSlot('node', m.node_uid || m.title || i, i, ms.length);
-            const node = renderEl();
-            node.style.left = slot.left + 'px';
-            node.style.top = slot.top + 'px';
-            demo.appendChild(node);
-            return node;
-          })();
+      const el = sceneMount(demo, 'node', m, i, ms.length, { sceneSlot: sceneSlot, render: renderEl });
       if (!el) return;
       el.onclick = async function (e) {
         e.stopPropagation();
@@ -1103,7 +1057,6 @@ async function renderDemoNodes(mapData) {
           else { window.open(url, '_blank'); }
         } catch (err) { if (preWin) { try { preWin.close(); } catch (e5) {} } alert('节点调用失败：' + String(err && err.message || err)); }
       };
-      if (!useRenderer) demo.appendChild(el);
     });
   } catch (e) {}
   try {
