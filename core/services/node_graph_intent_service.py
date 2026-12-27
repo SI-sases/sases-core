@@ -21,7 +21,9 @@ connect 必须带 from, to，并使用可用节点 ports 中的 from_port/to_por
 - 图片建模：si.image.load -> si.3d.image（image 端口）-> si.3d.transform（可选，geometry）。
 - 3D 视频：si.3d.render（geometry 输入，输出 video），MP4 最终输出。
 - 视频和音频：si.media.video.load（video）、si.media.audio.load（audio）分别接入
-  si.media.video.mux_audio 的 video/audio 端口，再输出 video。
+  si.media.video.mux_audio 的 video/audio 端口，再输出 video。加载节点的
+  config.path 必须填真实附件 url/file_id；缺少 path 时不要生成可运行流程，
+  应在用户补充附件后再连线。
 - 多音频/多视频：多个相同类型节点接入 si.media.audio.concat 或
   si.media.video.concat 的同一输入端口（支持多条边）。
 - 最终结果必须接入 si.output（any），并保留完整节点/连线，让用户看到白盒。

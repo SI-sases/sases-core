@@ -85,6 +85,22 @@ def test_group_named_inputs_preserved():
     assert [e["to_port"] for e in clean["edges"]] == ["video", "audio"]
 
 
+def test_music_score_gets_valid_default_config():
+    g = _graph([_node("s", "si.music.score")], [])
+    clean = validate_graph("", g)
+    score = clean["nodes"][0]["config"]["score"]
+    assert score["tempo"] == 120
+    assert score["tracks"] and score["tracks"][0]["notes"] == []
+
+
+def test_music_score_explicit_config_is_preserved():
+    custom = {"tempo": 90, "tracks": [{"instrument": "square", "notes": []}]}
+    g = _graph([{"id": "s", "node_type": "si.music.score", "x": 0, "y": 0, "z": 0,
+                 "config": {"score": custom}}], [])
+    clean = validate_graph("", g)
+    assert clean["nodes"][0]["config"]["score"] == custom
+
+
 def test_group_legacy_any_edges_preserved():
     g = _graph(
         [

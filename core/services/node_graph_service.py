@@ -9,6 +9,25 @@ from core.db import db_cursor, _ensure_column
 from core.services import node_catalog_service, node_spec_service
 
 
+def _default_node_config(node_type: str) -> dict:
+    """Safe defaults for nodes that can run without external files.
+
+    A newly-created score node otherwise has no config and fails every graph
+    run with "requires config.score". Keep the default valid under
+    music_service.validate_score: one empty track is enough to be runnable and
+    later editable in the Node Editor.
+    """
+    if node_type == "si.music.score":
+        return {
+            "score": {
+                "tempo": 120,
+                "tuning": 440,
+                "tracks": [{"id": "melody", "instrument": "sine", "notes": []}],
+            }
+        }
+    return {}
+
+
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -361,7 +380,9 @@ def validate_graph(owner_sases_id: str, graph: dict, graph_uid: str = "", allow_
         x = float(n.get("x", 0) or 0)
         y = float(n.get("y", 0) or 0)
         z = float(n.get("z", 0) or 0)
-        out_node = {"id": nid, "node_type": ntype, "x": x, "y": y, "z": z, "config": n.get("config") or {}}
+        cfg = _default_node_config(ntype)
+        cfg.update(n.get("config") or {})
+        out_node = {"id": nid, "node_type": ntype, "x": x, "y": y, "z": z, "config": cfg}
         raw_layer = n.get("layer_id")
         if raw_layer is not None and str(raw_layer).strip() != "":
             lid = str(raw_layer).strip()
@@ -571,7 +592,8 @@ def apply_patch(owner_sases_id: str, graph_uid: str, base_version: int, ops: lis
                 raise ValueError("node not owned: " + ntype)
             n = {"id": nid, "node_type": ntype, "x": float(op.get("x", 0) or 0),
                  "y": float(op.get("y", 0) or 0), "z": float(op.get("z", 0) or 0),
-                 "config": op.get("config") or {}}
+                 "config": _default_node_config(ntype)}
+            n["config"].update(op.get("config") or {})
             if op.get("layer_id") is not None and str(op.get("layer_id")).strip() != "":
                 n["layer_id"] = str(op.get("layer_id")).strip()
             nodes.append(n); by_id[nid] = n
