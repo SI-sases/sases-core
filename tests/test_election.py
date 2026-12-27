@@ -11,8 +11,9 @@ def test_init_priority_node_A():
     assert s["my_role"] == "master"
 
 
-def test_init_priority_node_B():
+def test_init_priority_node_B(monkeypatch):
     """node-B 应初始化为 slave 优先级 20。"""
+    monkeypatch.setattr(election, "HIVE_ROLE", "slave")
     election.init_priority(node_id="node-B")
     s = election.get_election_state()
     assert s["my_priority"] == 20

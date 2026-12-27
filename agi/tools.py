@@ -709,7 +709,7 @@ def build_default_registry() -> ToolRegistry:
     registry.register(ToolSpec("task.receipt", task_receipt, "write", frozenset({"main", "sub"}),
                                "Submit a task receipt", hidden=True))
     registry.register(ToolSpec("browser.open", lambda a: _browser(a, "open_page"), "read",
-                               frozenset({"main", "sub"}), "Open a URL in the CDP browser"))
+                               frozenset({"main"}), "Open a URL in the CDP browser"))
     registry.register(ToolSpec("browser.snapshot", lambda a: _browser(a, "snapshot"), "read",
                                frozenset({"main", "sub"}), "Read the current browser page snapshot"))
     registry.register(ToolSpec("browser.act", _browser_act, "write",

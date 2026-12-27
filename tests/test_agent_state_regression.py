@@ -71,7 +71,7 @@ def test_admin_findings_produce_task_graph(tmp_path, monkeypatch):
     ops_inspection_service.record_inspection([
         {"severity": "P1", "node": "hz", "category": "alerts", "message": "91 alerts", "fingerprint": "hz:alerts"}
     ])
-    result = ops_inspection_service.sync_admin_tasks(1, 1, 0)
+    result = ops_inspection_service.sync_admin_tasks(1, 1, 0, goal="管理员巡检")
     assert result["added"] == 1
     tasks = task_graph_service.list_tasks(1, 0)
     assert tasks and tasks[0]["status"] == "pending"
