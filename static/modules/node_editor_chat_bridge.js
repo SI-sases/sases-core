@@ -1,11 +1,14 @@
 /* SASES node editor chat bridge (classic script, no build step).
  *
  * Loaded AFTER the node editor inline script. Dynamically imports the ES
- * module ChatView and mounts a display-only host on #chatBody, then routes
+ * module ChatView and mounts a host on #chatBody, then routes
  * chatAdd()/loadChat() message rendering through ChatView.appendMessage().
  *
- * Scope: message list rendering only. No send/retry/ops migration, no draft
- * input rendering, no /messages/stream, no queue dock re-fetch.
+ * Scope: message rendering, draft quote/attachment chips, and delegated send
+ * through the node editor's original intent transport. Retry remains owned by
+ * the node editor's retryLastIntent; there is no /messages/stream or queue
+ * dock re-fetch in this host. The actual transport is still the node editor
+ * intent handler, not ChatView's main-page lifecycle.
  */
 (function () {
   'use strict';
