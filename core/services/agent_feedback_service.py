@@ -8,6 +8,14 @@ def classify(text):
     low = str(text or "").lower()
     if any(k in low for k in (".env", "users.db", "permission", "denied")):
         return "tool_policy"
+    # Model/transport failures often contain prompt text with file paths. They
+    # must not be mislabeled as path errors.
+    if any(k in low for k in (
+        "connection error", "connectionerror", "e_approval_required",
+        "api key", "model call", "模型调用", "transport", "rate limit",
+        "too many requests", " 429", " 502", " 503",
+    )):
+        return "model_error"
     if any(k in low for k in ("not found", "不存在", "路径")):
         return "path_error"
     if any(k in low for k in ("timeout", "超时")):
