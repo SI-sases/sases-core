@@ -245,7 +245,7 @@ const FloatingPanels=(()=>{
 })();
 
 const svg=document.getElementById('canvas'), statusEl=document.getElementById('status');
-let chatSending=false;let lastIntentRequest=null;
+let chatSending=false;let lastIntentRequest=null;let lastUserContent='';
 async function handleNoIntent(v,atts){
  if(atts&&atts.some(function(a){return String(a.type||'').indexOf('image/')===0})&&/3d|三d|模型|建模/i.test(v)){
   const _img=atts.find(function(a){return String(a.type||'').indexOf('image/')===0});
@@ -254,9 +254,23 @@ async function handleNoIntent(v,atts){
  }
  chatAdd('assistant','主 AGI 没有返回可执行修改。可以换一种描述，或确认模型/网关是否可用。');say('主 AGI 没有返回可执行修改');
 }
+async function persistRetryTurn(statusText){
+ if(!graph||!graph.conversation_id||!lastIntentRequest)return;
+ const content=String(lastUserContent||'');
+ if(!content&&!(lastIntentRequest.attachments||[]).length)return;
+ try{
+  const r=await api('GET','/messages/conversations/'+graph.conversation_id+'/messages?limit=100');
+  const rows=r.messages||[];let idx=-1;
+  for(let i=rows.length-1;i>=0;i--){if(rows[i].sender==='user'&&String(rows[i].content||'')===content){idx=i;break;}}
+  if(idx<0){await api('POST','/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/append',{role:'user',content:content,attachments:lastIntentRequest.attachments||[],references:lastIntentRequest.references||[]});}
+  let hasAssistant=false;
+  if(idx>=0){for(let j=idx+1;j<rows.length;j++){if(rows[j].sender==='assistant'){hasAssistant=true;break;}}}
+  if(!hasAssistant&&statusText){await api('POST','/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/append',{role:'assistant',content:statusText});}
+ }catch(e){}
+}
 async function retryLastIntent(){
  if(!lastIntentRequest||chatSending)return;chatSending=true;const btn=document.getElementById('send');if(btn)btn.disabled=true;
- try{const p=await window.SASESChatTransport.createIntentTransport({graphUid:graph.graph_uid,api:api}).retry(lastIntentRequest);if(p.ops&&p.ops.length){const destructive=p.ops.some(function(o){return o.op==='remove'||o.op==='disconnect';});if(destructive&&!confirm('主 AGI 建议删除/断线，是否应用？'))return;try{await apply(p.ops);}catch(e){say('图修改失败：'+e.message);toast('图修改失败：'+e.message,'error');chatAdd('assistant','图修改失败：'+(e.message||e));return;}chatAdd('assistant','已应用 '+p.ops.length+' 个修改');showRunPrompt('图已更新（'+p.ops.length+' 个修改），点击运行执行');}else{say('主 AGI 未返回可执行修改');}}
+ try{const p=await window.SASESChatTransport.createIntentTransport({graphUid:graph.graph_uid,api:api}).retry(lastIntentRequest);if(p.ops&&p.ops.length){const destructive=p.ops.some(function(o){return o.op==='remove'||o.op==='disconnect';});if(destructive&&!confirm('主 AGI 建议删除/断线，是否应用？'))return;try{await apply(p.ops);}catch(e){say('图修改失败：'+e.message);toast('图修改失败：'+e.message,'error');chatAdd('assistant','图修改失败：'+(e.message||e));return;}chatAdd('assistant','已应用 '+p.ops.length+' 个修改');showRunPrompt('图已更新（'+p.ops.length+' 个修改），点击运行执行');await persistRetryTurn('已应用 '+p.ops.length+' 个修改');}else{say('主 AGI 未返回可执行修改');await persistRetryTurn('');}}
  catch(e){say('重试失败：'+(e.message||e));toast('重试失败：'+(e.message||e),'error');}
  finally{chatSending=false;if(btn)btn.disabled=false;}
 }
@@ -776,7 +790,7 @@ document.querySelectorAll('[data-more]').forEach(function(b){b.onclick=function(
 document.getElementById('send').onclick=async()=>{if(chatSending)return;chatSending=true;const _sendBtn=document.getElementById('send');_sendBtn.disabled=true;try{const v=document.getElementById('cmd').value.trim();const atts=chatAttachments.slice();const qs=chatRefs.slice();const qtext=qs.map(function(r){return r.type==='file'?('\n引用文件：'+r.path):(r.kind==='text'?('\n引用文本：'+r.title):('\n引用节点：'+r.title+'（'+r.id+'）'));}).join('');if(!v&&!atts.length)return;chatAdd('user',v,atts,qs);clearCmd();chatAttachments=[];renderAttachBar();chatRefs=[];renderQuote();const add=v.match(/添加\s*(.+)/);if(add){const c=catalog.find(x=>x.title.includes(add[1])||x.node_uid.includes(add[1]));if(c){await addNode(c);clearCmd();chatAdd('assistant','已添加节点：'+c.title);return}}
  let m=v.match(/连接\s+(\S+)\s+(\S+)/);if(m){try{await apply([{op:'connect',from:m[1],to:m[2]}]);clearCmd();return}catch(e){say('连线失败：'+e.message);return}}
  m=v.match(/删除\s+(\S+)/);if(m){try{await apply([{op:'remove',id:m[1]}]);clearCmd();return}catch(e){say('删除失败：'+e.message);return}}
- lastIntentRequest={request:v+qtext,attachments:atts.map(a=>({file_id:a.file_id,url:a.url,name:a.name})),references:qs.map(r=>({id:r.id||'',type:r.type||'',title:r.title||'',path:r.path||(r.type==='file'?r.title:''),config:r.config||{},result:r.result||''})),agent_id:agentId||''};
+ lastIntentRequest={request:v+qtext,attachments:atts.map(a=>({file_id:a.file_id,url:a.url,name:a.name})),references:qs.map(r=>({id:r.id||'',type:r.type||'',title:r.title||'',path:r.path||(r.type==='file'?r.title:''),config:r.config||{},result:r.result||''})),agent_id:agentId||''};lastUserContent=v;
  try{const p=await window.SASESChatTransport.createIntentTransport({graphUid:graph.graph_uid,api:api,endpoint:'/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/main'}).send({content:v,attachments:atts.map(a=>({file_id:a.file_id,url:a.url,name:a.name,type:a.type})),references:qs.map(r=>({id:r.id||'',type:r.type||'',title:r.title||'',path:r.path||(r.type==='file'?r.title:''),config:r.config||{},result:r.result||''}))});if(p.conversation_id)graph.conversation_id=p.conversation_id;if(p.reply)chatAdd('assistant',p.reply);chatRefs=[];renderQuote();if(p.ops&&p.ops.length){const destructive=p.ops.some(function(o){return o.op==='remove'||o.op==='disconnect'});if(!destructive||confirm('主 AGI 建议 '+p.ops.length+' 个修改，是否应用？')){try{await apply(p.ops);}catch(e){say('图修改失败：'+e.message);toast('图修改失败：'+e.message,'error');chatAdd('assistant','图修改失败：'+(e.message||e));return;}showRunPrompt('图已更新（'+p.ops.length+' 个修改），点击运行执行');return}}if(p.graph_changed){try{graph=await api('GET','/node-graphs/'+graph.graph_uid);await loadResults();await loadSceneObjects();render();}catch(_){}showRunPrompt('图已更新，点击运行执行');return}if(!p.reply)handleNoIntent(v,atts);return}catch(e){say('主 AGI 失败：'+e.message);toast('主 AGI 失败：'+(e.message||e),'error');const _row=chatAdd('assistant','主 AGI 暂时不可用：'+(e.message||e));try{const _b=_row&&_row.querySelector('.message');if(_b){const _rb=document.createElement('button');_rb.className='msg-quote';_rb.textContent='重试';_rb.onclick=function(){retryLastIntent();};_b.appendChild(_rb);}}catch(_){}return}
  handleNoIntent(v,atts);}finally{chatSending=false;_sendBtn.disabled=false;}};
 document.getElementById('insp-z').onchange=async function(){if(!graph||!selectedId)return;const n=(graph.graph.nodes||[]).find(x=>x.id===selectedId);if(!n)return;const z=Number(this.value||0);try{await apply([{op:'move',id:selectedId,z}]);const nn=(graph.graph.nodes||[]).find(x=>x.id===selectedId);if(nn)showInspector(nn)}catch(e){say('Z 修改失败：'+e.message)}};

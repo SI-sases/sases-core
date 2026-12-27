@@ -93,6 +93,7 @@ class GraphChatAppendBody(BaseModel):
     role: str = "assistant"
     content: str
     attachments: list | None = None
+    references: list | None = None
 
 
 class ImagePreviewBody(BaseModel):
@@ -415,9 +416,10 @@ async def graph_chat_append(graph_uid: str, body: GraphChatAppendBody, user_id: 
     if not cid:
         raise HTTPException(status_code=400, detail="graph has no conversation")
     with db_cursor(commit=True) as cur:
-        cur.execute("INSERT INTO messages(conversation_id,sender,content,attachments) VALUES(?,?,?,?)",
+        cur.execute("INSERT INTO messages(conversation_id,sender,content,attachments,references_json) VALUES(?,?,?,?,?)",
                     (int(cid), str(body.role or "assistant"), str(body.content or ""),
-                     json.dumps(body.attachments or [], ensure_ascii=False)))
+                     json.dumps(body.attachments or [], ensure_ascii=False),
+                     json.dumps(body.references or [], ensure_ascii=False)))
     return {"ok": True, "conversation_id": int(cid)}
 
 
