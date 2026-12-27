@@ -111,6 +111,19 @@ def _route(module_id: str, params: Dict[str, Any]) -> ToolInvokeResponse:
                 success=False,
                 error=str(exc)[:500],
             )
+    if module_id == "adapter_list":
+        module_id = "adapter.list"
+    if module_id.startswith("adapter."):
+        try:
+            from agi.tools import build_default_registry
+            result = build_default_registry().invoke("sub", module_id, params)
+            ok = bool(result.get("ok", True)) if isinstance(result, dict) else True
+            return ToolInvokeResponse(
+                module_id=module_id, success=ok, result=result,
+                error="" if ok else str((result or {}).get("error") or ""),
+            )
+        except Exception as exc:
+            return ToolInvokeResponse(module_id=module_id, success=False, error=str(exc)[:500])
     if module_id.startswith("mcp."):
         return _invoke_mcp_sync(module_id, params)
     if module_id.startswith("plugin."):

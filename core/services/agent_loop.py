@@ -201,7 +201,7 @@ def _is_write_task(goal):
                                    "重构", "实现", "添加", "部署", "安装", "执行"))
 
 
-def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=False):
+def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=False, profile="main"):
     from core.harness_runtime import harness_runtime
     from .fast_agent import tool_schema
     from .tool_visibility import visible
@@ -224,8 +224,9 @@ def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=
         from types import SimpleNamespace
         from agi.tools import build_default_registry as _build_sases_tools
         _allowed = set(str(x) for x in allowed_tool_ids) if allowed_tool_ids is not None else None
-        for _spec in _build_sases_tools().for_profile("main"):
-            if not str(_spec.id).startswith("browser."):
+        for _spec in _build_sases_tools().for_profile(profile):
+            if not (str(_spec.id).startswith("browser.") or
+                    (profile == "sub" and str(_spec.id) == "adapter.list")):
                 continue
             _spec_id = str(_spec.id)
             if _allowed is not None and _spec_id not in _allowed and _spec_id.replace(".", "_") not in _allowed:
@@ -624,7 +625,9 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                     messages.append({"role": "user", "content": _ctx})
         except Exception as _e_inc:
             print("[context] incident inject failed: " + str(_e_inc))
-    schemas = _tool_schemas(allowed_tool_ids, mode=mode, mcp_ids=mcp_ids, multi_agent=multi_agent)
+    _schema_profile = "sub" if "【当前角色：子 AGI】" in str(_role_text or "") else "main"
+    schemas = _tool_schemas(allowed_tool_ids, mode=mode, mcp_ids=mcp_ids,
+                            multi_agent=multi_agent, profile=_schema_profile)
     _allowed_tool_names = set(str(x) for x in allowed_tool_ids) if allowed_tool_ids is not None else None
     if _is_investigation(goal) and int(max_steps) < int(os.environ.get("SASES_INVESTIGATION_STEPS", "32") or 32):
         max_steps = int(os.environ.get("SASES_INVESTIGATION_STEPS", "32") or 32)
