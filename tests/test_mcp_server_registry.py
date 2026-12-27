@@ -18,7 +18,8 @@ def test_mcp_read_only_and_control_tools_are_registered():
     assert "sases_run_status" in names
     assert "sases_task_create" in names
     assert "sases_approval_decide" in names
-    assert len(names) == 15
+    assert "sases_session_directives_get" in names
+    assert len(names) == 16
 
 
 def test_mcp_run_resource_template():

@@ -23,7 +23,8 @@ def test_http_health_and_tool_list():
     names = {tool["name"] for tool in response.json()["result"]["tools"]}
     assert "sases_health" in names
     assert "sases_task_create" in names
-    assert len(names) == 15
+    assert "sases_session_directives_get" in names
+    assert len(names) == 16
 
 
 def test_http_resource_template():
