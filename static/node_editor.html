@@ -255,17 +255,16 @@ async function handleNoIntent(v,atts){
  chatAdd('assistant','主 AGI 没有返回可执行修改。可以换一种描述，或确认模型/网关是否可用。');say('主 AGI 没有返回可执行修改');
 }
 async function persistRetryTurn(statusText){
- if(!graph||!graph.conversation_id||!lastIntentRequest)return;
+ if(!graph||!lastIntentRequest)return;
  const content=String(lastUserContent||'');
  if(!content&&!(lastIntentRequest.attachments||[]).length)return;
  try{
-  const r=await api('GET','/messages/conversations/'+graph.conversation_id+'/messages?limit=100');
-  const rows=r.messages||[];let idx=-1;
-  for(let i=rows.length-1;i>=0;i--){if(rows[i].sender==='user'&&String(rows[i].content||'')===content){idx=i;break;}}
-  if(idx<0){await api('POST','/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/append',{role:'user',content:content,attachments:lastIntentRequest.attachments||[],references:lastIntentRequest.references||[]});}
+  let rows=[];let idx=-1;
+  if(graph.conversation_id){const r=await api('GET','/messages/conversations/'+graph.conversation_id+'/messages?limit=100');rows=r.messages||[];for(let i=rows.length-1;i>=0;i--){if(rows[i].sender==='user'&&String(rows[i].content||'')===content){idx=i;break;}}}
+  if(idx<0){const r=await api('POST','/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/append',{role:'user',content:content,attachments:lastIntentRequest.attachments||[],references:lastIntentRequest.references||[]});if(r&&r.conversation_id)graph.conversation_id=r.conversation_id;}
   let hasAssistant=false;
   if(idx>=0){for(let j=idx+1;j<rows.length;j++){if(rows[j].sender==='assistant'){hasAssistant=true;break;}}}
-  if(!hasAssistant&&statusText){await api('POST','/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/append',{role:'assistant',content:statusText});}
+  if(!hasAssistant&&statusText){const r=await api('POST','/node-graphs/'+encodeURIComponent(graph.graph_uid)+'/chat/append',{role:'assistant',content:statusText});if(r&&r.conversation_id)graph.conversation_id=r.conversation_id;}
  }catch(e){}
 }
 async function retryLastIntent(){

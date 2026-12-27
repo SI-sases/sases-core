@@ -414,7 +414,10 @@ async def graph_chat_append(graph_uid: str, body: GraphChatAppendBody, user_id: 
         raise HTTPException(status_code=404, detail="graph not found")
     cid = g.get("conversation_id")
     if not cid:
-        raise HTTPException(status_code=400, detail="graph has no conversation")
+        from ..services import message_service
+        cid = message_service.create_conversation(user_id, None, "节点图：" + str(g.get("name") or graph_uid))
+        with db_cursor(commit=True) as cur:
+            cur.execute("UPDATE node_graphs SET conversation_id=? WHERE graph_uid=?", (int(cid), graph_uid))
     with db_cursor(commit=True) as cur:
         cur.execute("INSERT INTO messages(conversation_id,sender,content,attachments,references_json) VALUES(?,?,?,?,?)",
                     (int(cid), str(body.role or "assistant"), str(body.content or ""),
