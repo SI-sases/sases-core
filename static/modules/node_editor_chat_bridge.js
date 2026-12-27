@@ -72,6 +72,19 @@
     });
   }
 
+  function normalizeArray(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string' && value.trim()) {
+      try {
+        var parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+    return [];
+  }
+
   function getChatUnread() {
     try {
       if (typeof chatUnread !== 'undefined') return chatUnread;
@@ -163,16 +176,17 @@
     }
     var body = getBody();
     if (!body) return;
-    var refs = Array.isArray(quote) ? quote : (quote ? [quote] : []);
+    var refs = normalizeArray(quote);
+    var atts = normalizeArray(attachments);
     var row = state.view.appendMessage(role, text, {
       references: refs,
-      attachments: attachments || [],
+      attachments: atts,
       onQuote: makeOnQuote(text),
     });
     scrollToBottom();
     updateCount();
     updateUnread(role);
-    persistIfNeeded(role, text, attachments, quote, persist);
+    persistIfNeeded(role, text, atts, refs, persist);
     return row;
   }
 
