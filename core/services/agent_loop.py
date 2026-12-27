@@ -629,7 +629,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
     if _is_investigation(goal) and int(max_steps) < int(os.environ.get("SASES_INVESTIGATION_STEPS", "32") or 32):
         max_steps = int(os.environ.get("SASES_INVESTIGATION_STEPS", "32") or 32)
     used = []
-    _plan_required = _needs_plan(goal, mode)
+    _plan_required = _needs_plan(goal, mode) and "【当前角色：子 AGI】" not in str(_role_text or "")
     _dirty_files = set()
     _verified_files = set()
     _ui_dirty = set()
