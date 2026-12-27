@@ -1,0 +1,246 @@
+/* SASES node editor chat bridge (classic script, no build step).
+ *
+ * Loaded AFTER the node editor inline script. Dynamically imports the ES
+ * module ChatView and mounts a display-only host on #chatBody, then routes
+ * chatAdd()/loadChat() message rendering through ChatView.appendMessage().
+ *
+ * Scope: message list rendering only. No send/retry/ops migration, no draft
+ * input rendering, no /messages/stream, no queue dock re-fetch.
+ */
+(function () {
+  'use strict';
+
+  var MODULE_URL = '/static/modules/chat_view.js';
+  var state = {
+    enabled: false,
+    ready: false,
+    view: null,
+    host: null,
+    origChatAdd: null,
+    origLoadChat: null,
+    loading: null,
+  };
+
+  function getBody() {
+    return document.getElementById('chatBody');
+  }
+
+  function getPanel() {
+    return document.getElementById('chatPanel');
+  }
+
+  function getChatRefs() {
+    // chatRefs is a top-level `let` in the inline script (not on window).
+    try {
+      if (typeof chatRefs !== 'undefined') return chatRefs;
+    } catch (e) {}
+    return null;
+  }
+
+  function getChatUnread() {
+    try {
+      if (typeof chatUnread !== 'undefined') return chatUnread;
+    } catch (e) {}
+    return 0;
+  }
+
+  function setChatUnread(n) {
+    try {
+      if (typeof chatUnread !== 'undefined') chatUnread = n;
+    } catch (e) {}
+  }
+
+  function renderQuoteIfAny() {
+    try {
+      if (typeof renderQuote === 'function') renderQuote();
+    } catch (e) {}
+  }
+
+  function focusCmd() {
+    var cmd = document.getElementById('cmd');
+    if (cmd && typeof cmd.focus === 'function') cmd.focus();
+  }
+
+  function makeOnQuote(text) {
+    return function () {
+      var refs = getChatRefs();
+      if (refs && typeof refs.push === 'function') {
+        refs.push({ id: 'msg', kind: 'text', title: String(text || '').slice(0, 300) });
+      }
+      renderQuoteIfAny();
+      focusCmd();
+    };
+  }
+
+  function updateCount() {
+    var body = getBody();
+    var c = document.getElementById('chatCount');
+    if (c && body) c.textContent = String(body.children.length);
+  }
+
+  function updateUnread(role) {
+    if (role === 'system') return;
+    var panel = getPanel();
+    if (panel && panel.hidden) {
+      var n = getChatUnread() + 1;
+      setChatUnread(n);
+      var u = document.getElementById('chatUnread');
+      if (u) u.textContent = String(n);
+      var t = document.getElementById('chatToggle');
+      if (t && t.classList) t.classList.add('has-unread');
+    }
+  }
+
+  function scrollToBottom() {
+    var body = getBody();
+    if (body) body.scrollTop = body.scrollHeight;
+  }
+
+  function persistIfNeeded(role, text, attachments, quote, persist) {
+    if (persist === false) return;
+    if (role !== 'user' && role !== 'assistant') return;
+    try {
+      if (typeof persistChat === 'function') {
+        persistChat(role, text, attachments, quote);
+      }
+    } catch (e) {}
+  }
+
+  function hostReady() {
+    return !!(state.ready && state.view && state.host && typeof state.view.appendMessage === 'function');
+  }
+
+  function clearHostMessages() {
+    if (!hostReady()) return;
+    var h = state.host;
+    if (h.container) h.container.innerHTML = '';
+    h.messages = [];
+    h.count = 0;
+    h.unread = 0;
+    if (typeof state.view._renderCount === 'function') state.view._renderCount();
+    if (typeof state.view._renderUnread === 'function') state.view._renderUnread();
+  }
+
+  // ---- wrapped chatAdd ----
+  function bridgedChatAdd(role, text, attachments, quote, persist) {
+    if (!hostReady()) {
+      return state.origChatAdd.apply(this, arguments);
+    }
+    var body = getBody();
+    if (!body) return;
+    var refs = Array.isArray(quote) ? quote : (quote ? [quote] : []);
+    var row = state.view.appendMessage(role, text, {
+      references: refs,
+      attachments: attachments || [],
+      onQuote: makeOnQuote(text),
+    });
+    scrollToBottom();
+    updateCount();
+    updateUnread(role);
+    persistIfNeeded(role, text, attachments, quote, persist);
+    return row;
+  }
+
+  // ---- wrapped loadChat ----
+  function bridgedLoadChat() {
+    if (!hostReady()) {
+      return state.origLoadChat.apply(this, arguments);
+    }
+    // Clear host message list BEFORE the original loadChat runs so stale
+    // graph/conversation messages cannot linger.
+    clearHostMessages();
+    var self = this;
+    var args = arguments;
+    var p;
+    try {
+      p = state.origLoadChat.apply(self, args);
+    } catch (e) {
+      return Promise.reject(e);
+    }
+    if (p && typeof p.then === 'function') {
+      return p.then(function (res) {
+        scrollToBottom();
+        updateCount();
+        return res;
+      });
+    }
+    scrollToBottom();
+    updateCount();
+    return p;
+  }
+
+  function installWrappers() {
+    if (state.origChatAdd) return;
+    if (typeof window.chatAdd !== 'function' || typeof window.loadChat !== 'function') return;
+    state.origChatAdd = window.chatAdd;
+    state.origLoadChat = window.loadChat;
+    window.chatAdd = bridgedChatAdd;
+    window.loadChat = bridgedLoadChat;
+  }
+
+  function uninstallWrappers() {
+    if (state.origChatAdd) window.chatAdd = state.origChatAdd;
+    if (state.origLoadChat) window.loadChat = state.origLoadChat;
+  }
+
+  function init() {
+    if (state.enabled || state.loading) return state.loading;
+    if (window.__NODE_EDITOR_CHATVIEW__ === false) return Promise.resolve(false);
+    if (typeof window.chatAdd !== 'function' || typeof window.loadChat !== 'function') {
+      return Promise.resolve(false);
+    }
+    var container = getBody();
+    if (!container) return Promise.resolve(false);
+
+    state.loading = import(MODULE_URL)
+      .then(function (mod) {
+        var ChatView = mod && (mod.ChatView || (mod.default && mod.default.ChatView));
+        if (typeof ChatView !== 'function') return false;
+        var view = new ChatView(document);
+        var host = view.mountHost({
+          container: container,
+          scrollEl: container,
+          capabilities: { streaming: false, attachments: true, references: true, retry: false },
+          onQuoteClick: function (ref) {
+            // display-only: quote click handled per-row via onQuote
+            if (typeof window.SASESNodeEditorQuoteJump === 'function') {
+              try { window.SASESNodeEditorQuoteJump(ref); } catch (e) {}
+            }
+          },
+        });
+        state.view = view;
+        state.host = host || view.getHost();
+        state.ready = true;
+        state.enabled = true;
+        installWrappers();
+        return true;
+      })
+      .catch(function () {
+        state.ready = false;
+        state.enabled = false;
+        return false;
+      });
+
+    return state.loading;
+  }
+
+  window.SASESNodeEditorChatBridge = {
+    init: init,
+    isEnabled: function () { return state.enabled; },
+    isReady: function () { return hostReady(); },
+    getView: function () { return state.view; },
+    getHost: function () { return state.host; },
+    clearMessages: clearHostMessages,
+    uninstall: function () {
+      uninstallWrappers();
+      state.enabled = false;
+      state.ready = false;
+    },
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { init(); });
+  } else {
+    init();
+  }
+})();

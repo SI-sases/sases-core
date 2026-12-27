@@ -1,20 +1,11 @@
-# SASES Core
+# SASES
 
 **Self-hosted AGI on your own cloud server.**
 
-SASES Core is the public AGPL-3.0-only core repository. The PyQt6/desktop
-launcher is maintained separately in `SI-sases/sases-desktop` under GPLv3.
-Closed-source commercial desktop distribution requires separate SASES and PyQt6
-commercial licenses. Credit code is public; credit v2 stays disabled until
-peers/quorum, key management and a security audit are complete. Production
-ledger state, balances, signing keys, `.env`, HZ topology, backups and admin
-credentials are never part of this repository; HZ endpoint defaults in this
-source are placeholders that must be configured for a deployment.
-
 Deploy with Docker. Keep your database and model key. Control it from any agent.
 
-[![Docker build](https://github.com/SI-sases/sases-core/actions/workflows/docker.yml/badge.svg)](https://github.com/SI-sases/sases-core/actions/workflows/docker.yml)
-[![tests](https://github.com/SI-sases/sases-core/actions/workflows/tests.yml/badge.svg)](https://github.com/SI-sases/sases-core/actions/workflows/tests.yml)
+[![Docker build](https://github.com/SI-sases/sases/actions/workflows/docker.yml/badge.svg)](https://github.com/SI-sases/sases/actions/workflows/docker.yml)
+[![tests](https://github.com/SI-sases/sases/actions/workflows/tests.yml/badge.svg)](https://github.com/SI-sases/sases/actions/workflows/tests.yml)
 
 ![SASES](docs/assets/sases-cover.png)
 
@@ -40,7 +31,7 @@ Deploy with Docker. Keep your database and model key. Control it from any agent.
 ## Quick start
 
 ```bash
-git clone https://github.com/SI-sases/sases-core.git
+git clone https://github.com/SI-sases/sases.git
 cd sases/deploy/docker
 cp .env.example .env
 docker compose up -d --build
@@ -136,9 +127,9 @@ SASES instances:
 
 ## Community
 
-- [Discussions](https://github.com/SI-sases/sases-core/discussions)
-- [Issues](https://github.com/SI-sases/sases-core/issues)
-- [Releases](https://github.com/SI-sases/sases-core/releases)
+- [Discussions](https://github.com/SI-sases/sases/discussions)
+- [Issues](https://github.com/SI-sases/sases/issues)
+- [Releases](https://github.com/SI-sases/sases/releases)
 
 If you deploy SASES, open a Showcase discussion with your setup and what you
 built.

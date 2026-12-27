@@ -12,7 +12,7 @@
 ## 1. Clone
 
 ```bash
-git clone https://github.com/SI-sases/sases-core.git
+git clone https://github.com/SI-sases/sases.git
 cd sases/deploy/docker
 cp .env.example .env
 ```

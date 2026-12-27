@@ -21,7 +21,7 @@ from urllib.parse import urljoin
 
 # Stable release entry.  Never replace this with a per-environment IP.
 DEFAULT_MANIFEST_URLS = [
-    "https://github.com/SI-sases/sases-core/releases/latest/download/client_version.json",
+    "https://github.com/SI-sases/sases/releases/latest/download/client_version.json",
     "http://127.0.0.1:8001/static/downloads/client_version.json",
 ]
 _update_base = os.getenv("SASES_UPDATE_BASE", "").strip().rstrip("/")

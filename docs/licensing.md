@@ -5,14 +5,11 @@
 SASES Project chose a dual-licensing model on 2026-12-22:
 
 ```text
-sases-core (public core): AGPL-3.0-only
-  includes credits code and credit v2 code; v2 remains disabled pending
-  real peers/quorum, key management and security audit
-sases-desktop (PyQt6 desktop): GPLv3, separate public repository
-private production state: ledger data, balances, signing private keys,
-  .env, HZ topology, backups and admin credentials
+sases-community (public core): AGPL-3.0-only
+sases-desktop (PyQt6 desktop): GPLv3, separate repository
+sases-cloud (credits/license/risk): private
+sases-infra (Hive topology/operations): private
 closed-source commercial use: written SASES Commercial License required
-closed-source commercial desktop: separate SASES and PyQt6 commercial licenses
 ```
 
 The licensor recorded for commercial authorization is:
@@ -61,7 +58,7 @@ is retained outside the working tree as a release backup for audit. The public
 release must still use a clean repository and the planned split:
 
 ```text
-sases-core  AGPL-3.0-only
+sases-community  AGPL-3.0-only
 sases-desktop    GPLv3
 sases-cloud      private
 sases-infra      private

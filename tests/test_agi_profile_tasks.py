@@ -10,7 +10,7 @@ def test_profile_task_templates_are_sases_browser_steps():
     bili = bilibili_signature_steps("hello")
     assert bili[0]["tool"] == "browser.open"
     assert any(s["tool"] == "browser.fill_targets" for s in bili)
-    yt = youtube_profile_steps("desc", "GitHub", "https://github.com/SI-sases/sases-core")
+    yt = youtube_profile_steps("desc", "GitHub", "https://github.com/SI-sases/sases")
     assert any(s["tool"] == "browser.click_target" for s in yt)
 
 
