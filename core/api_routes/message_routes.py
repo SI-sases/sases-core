@@ -461,6 +461,75 @@ async def stream_chat_events(conversation_id: int, request: Request, after_seq: 
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+@router.get("/{conversation_id}/process")
+async def conversation_process(conversation_id: int, user=Depends(get_current_user)):
+    """One turn-scoped projection for the chat process drawer/card.
+
+    The previous UI polled messages, child runs, trace events and approvals from
+    separate endpoints.  This read model binds the latest root run of the
+    conversation to its own tools, direct children and pending approvals.
+    """
+    import json as _json
+    from ..db import db_cursor
+    with db_cursor() as cur:
+        cur.execute("SELECT 1 FROM conversations WHERE id=? AND user_id=?",
+                    (int(conversation_id), int(user)))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="conversation not found")
+        cur.execute(
+            "SELECT id,status,goal,created_at,finished_at,supervisor_id FROM supervisor_runs "
+            "WHERE conversation_id=? AND role='root' ORDER BY id DESC LIMIT 1",
+            (int(conversation_id),),
+        )
+        root = cur.fetchone()
+        if not root:
+            return {"conversation_id": int(conversation_id), "root": None,
+                    "steps": [], "children": [], "approvals": []}
+        root = dict(root)
+        run_id = int(root["id"])
+        active = str(root.get("status") or "") in (
+            "running", "queued", "awaiting_approval", "awaiting_user", "paused"
+        )
+        cur.execute(
+            "SELECT seq,event_type,tool,status,substr(content,1,2500) AS content,created_at "
+            "FROM run_trace WHERE run_id=? ORDER BY id DESC LIMIT 80",
+            (run_id,),
+        )
+        steps = [dict(r) for r in cur.fetchall()]
+        steps.reverse()
+        cur.execute(
+            "SELECT id,parent_run_id,status,goal,result,created_at,finished_at "
+            "FROM supervisor_runs WHERE parent_run_id=? ORDER BY id",
+            (run_id,),
+        )
+        children = [dict(r) for r in cur.fetchall()]
+        cur.execute(
+            "SELECT a.run_id,a.step_id,a.tool_id,a.created_at,p.args AS pending_args "
+            "FROM approvals a LEFT JOIN agent_pending_tools p "
+            "ON p.run_id=a.run_id AND p.step_id=a.step_id AND p.status='pending' "
+            "WHERE a.run_id=? AND a.decision='pending' ORDER BY a.id",
+            (run_id,),
+        )
+        approvals = []
+        for r in cur.fetchall():
+            d = dict(r)
+            try:
+                args = _json.loads(d.pop("pending_args", None) or "{}")
+            except Exception:
+                args = {}
+            d["target"] = str(args.get("file_path") or args.get("command") or args.get("code")
+                             or args.get("url") or args.get("path") or "")[:300]
+            approvals.append(d)
+    root["active"] = bool(active)
+    return {
+        "conversation_id": int(conversation_id),
+        "root": root,
+        "steps": steps,
+        "children": children,
+        "approvals": approvals,
+    }
+
+
 @router.post("/{conversation_id}/cancel")
 async def cancel_conversation(conversation_id: int, body: CancelBody | None = None,
                               user=Depends(get_current_user)):

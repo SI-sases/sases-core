@@ -1,54 +1,32 @@
 // static/modules/chat_process.js
-// Chat 过程 UI：消费后端 SSE 事件流，在 #chat-messages 内渲染紧凑的 DSH 过程卡片。
-// 仅前端 MVP：不改后端、不改其他模块。
-// 对外：window.SASES.chatProcess = { start, stop, clear }
-
+// One turn-scoped process projection for the chat window.
+// The UI no longer stitches trace/children/approval polls together itself.
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (window.__sasesChatProcessInstalled) return;
   window.__sasesChatProcessInstalled = true;
 
-  const MAX_LINES = 12;
-  const POLL_MS = 1000;
-  const STREAM_TIMEOUT = 570;
-  const LS_PREFIX = 'sases_chat_process_lastseq:';
-
-  let _cid = null;          // 当前会话 id
-  let _lastSeq = 0;         // 当前会话已消费的最大 seq
-  let _abort = null;        // 当前 fetch 的 AbortController
-  let _stopped = false;     // final 后停止流
-  let _timer = null;        // 每秒检查会话变化
-  let _lines = [];          // 卡片行数据
-  let _card = null;         // 卡片 DOM
-  let _list = null;         // 行容器 DOM
-  let _detail = null;       // 详情面板 DOM
+  const POLL_MS = 1500;
+  let _timer = null;
+  let _cid = null;
+  let _rootId = null;
+  let _collapsed = true;
+  let _manual = false;
+  let _inflight = false;
+  let _card = null;
+  let _body = null;
+  let _head = null;
   let _styleInjected = false;
 
   function _token() {
-    try {
-      return (localStorage.getItem('sases_token') || sessionStorage.getItem('sases_token')) || '';
-    } catch (e) {
-      return '';
-    }
+    try { return (localStorage.getItem('sases_token') || sessionStorage.getItem('sases_token')) || ''; }
+    catch (e) { return ''; }
   }
 
-  function _seqKey(cid) {
-    return LS_PREFIX + cid;
-  }
-
-  function _loadSeq(cid) {
-    try {
-      const v = parseInt(localStorage.getItem(_seqKey(cid)) || '0', 10);
-      return Number.isFinite(v) && v > 0 ? v : 0;
-    } catch (e) {
-      return 0;
-    }
-  }
-
-  function _saveSeq(cid, seq) {
-    try {
-      localStorage.setItem(_seqKey(cid), String(seq));
-    } catch (e) { /* ignore quota */ }
+  function _esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
 
   function _injectStyle() {
@@ -56,261 +34,224 @@
       _styleInjected = true;
       return;
     }
-    const css = `
-#chat-process-card{margin:6px 12px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.03);
+    const style = document.createElement('style');
+    style.id = 'chat-process-style';
+    style.textContent = `
+#chat-process-card{margin:6px 12px;padding:5px 9px;border-radius:10px;background:rgba(0,0,0,.03);
   border:1px solid rgba(0,0,0,.06);font-family:system-ui,-apple-system,sans-serif;font-size:12px;
-  color:#555;line-height:1.5;max-width:100%;box-sizing:border-box}
-#chat-process-card .cp-head{display:flex;align-items:center;gap:6px;color:#888;font-size:11px;
-  margin-bottom:2px;user-select:none}
+  color:#555;line-height:1.45;max-width:100%;box-sizing:border-box}
+#chat-process-card .cp-head{display:flex;align-items:center;gap:6px;color:#777;font-size:11px;
+  user-select:none;cursor:pointer}
 #chat-process-card .cp-dot{width:6px;height:6px;border-radius:50%;background:#0a84ff;flex:0 0 auto}
-#chat-process-card .cp-list{display:flex;flex-direction:column;gap:1px}
-#chat-process-card .cp-row{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  padding:1px 4px;border-radius:6px}
-#chat-process-card .cp-row:hover{background:rgba(0,0,0,.05)}
-#chat-process-card .cp-row.cp-sel{background:rgba(0,122,255,.10);color:#0a84ff}
-#chat-process-card .cp-detail{margin-top:4px;padding:4px 6px;border-radius:6px;background:rgba(0,0,0,.04);
-  color:#666;font-size:11px;white-space:pre-wrap;word-break:break-word;display:none}
-#chat-process-card .cp-detail.open{display:block}
+#chat-process-card .cp-dot.done{background:#1a9c4a}
+#chat-process-card .cp-dot.fail{background:#d93025}
+#chat-process-card .cp-title{font-weight:600}
+#chat-process-card .cp-meta{color:#999;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chat-process-card .cp-toggle{border:0;background:transparent;color:#888;cursor:pointer;font-size:11px;padding:2px 4px}
+#chat-process-card .cp-body{margin-top:5px;border-top:1px solid rgba(0,0,0,.05);padding-top:4px}
+#chat-process-card.cp-collapsed .cp-body{display:none}
+#chat-process-card .cp-row{display:flex;gap:6px;align-items:flex-start;padding:2px 3px;border-radius:6px}
+#chat-process-card .cp-row:hover{background:rgba(0,0,0,.04)}
+#chat-process-card .cp-ico{flex:0 0 auto}
+#chat-process-card .cp-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chat-process-card .cp-row.fail .cp-txt{color:#d93025}
+#chat-process-card .cp-child{cursor:pointer}
+#chat-process-card .cp-child .cp-txt{color:#4b5563}
+#chat-process-card .cp-approval{color:#b45309}
+#chat-process-card .cp-empty{color:#aaa;font-size:11px;padding:2px 3px}
+#chat-process-card .cp-sub{color:#9ca3af;font-size:10px;margin:3px 0 1px 4px}
 `;
-    const st = document.createElement('style');
-    st.id = 'chat-process-style';
-    st.textContent = css;
-    (document.head || document.documentElement).appendChild(st);
+    document.head.appendChild(style);
     _styleInjected = true;
   }
 
   function _ensureCard() {
     _injectStyle();
-    if (_card && document.body.contains(_card)) return _card;
     const host = document.getElementById('chat-messages');
     if (!host) return null;
+    if (_card && document.body.contains(_card)) return _card;
+    const old = document.getElementById('chat-process-card');
+    if (old) old.remove();
     const card = document.createElement('div');
     card.id = 'chat-process-card';
+    card.className = 'cp-collapsed';
     card.style.display = 'none';
     const head = document.createElement('div');
     head.className = 'cp-head';
-    const dot = document.createElement('span');
-    dot.className = 'cp-dot';
-    const title = document.createElement('span');
-    title.textContent = '过程';
-    head.appendChild(dot);
-    head.appendChild(title);
-    const list = document.createElement('div');
-    list.className = 'cp-list';
-    const detail = document.createElement('div');
-    detail.className = 'cp-detail';
+    head.innerHTML = '<span class="cp-dot"></span><span class="cp-title">过程</span>' +
+      '<span class="cp-meta"></span><button type="button" class="cp-toggle" aria-label="展开或收起过程">展开</button>';
+    const body = document.createElement('div');
+    body.className = 'cp-body';
     card.appendChild(head);
-    card.appendChild(list);
-    card.appendChild(detail);
-    // 放在聊天消息容器内，尽量不打断现有滚动：插到末尾
+    card.appendChild(body);
+    head.onclick = function () { _toggle(); };
     host.appendChild(card);
     _card = card;
-    _list = list;
-    _detail = detail;
+    _head = head;
+    _body = body;
     return card;
   }
 
-  function _clearCard() {
-    _lines = [];
-    if (_list) _list.innerHTML = '';
-    if (_detail) {
-      _detail.textContent = '';
-      _detail.classList.remove('open');
-    }
-    if (_card) _card.style.display = 'none';
+  function _toggle() {
+    _collapsed = !_collapsed;
+    _manual = true;
+    _applyCollapsed();
   }
 
-  function _describe(ev) {
-    const kind = ev && (ev.type || ev.kind) ? String(ev.type || ev.kind) : '';
-    const p = (ev && ev.payload) || {};
-    if (kind === 'context_injection') {
-      const t = p.title || '';
-      const tok = p.approx_tokens != null ? p.approx_tokens : '';
-      return '上下文注入 · ' + t + '（约 ' + tok + ' tokens）';
-    }
-    if (kind === 'compaction') {
-      return '上下文已压缩';
-    }
-    if (kind === 'compaction_completed') {
-      if (p.title) return String(p.title);
-      const cnt = p.count != null ? p.count : '';
-      const after = p.approx_tokens_after != null ? p.approx_tokens_after : '';
-      return '已压缩 ' + cnt + ' 条历史记录（约 ' + after + ' tokens）';
-    }
-    if (kind === 'final') {
-      return '已完成';
-    }
-    return kind || '事件';
+  function _applyCollapsed() {
+    if (!_card || !_head) return;
+    _card.classList.toggle('cp-collapsed', _collapsed);
+    const btn = _head.querySelector('.cp-toggle');
+    if (btn) btn.textContent = _collapsed ? '展开' : '收起';
+    if (_head) _head.setAttribute('aria-expanded', String(!_collapsed));
   }
 
-  function _detailText(ev) {
-    const p = (ev && ev.payload) || {};
-    const src = p.source != null ? p.source : (ev && ev.source != null ? ev.source : '');
-    const kind = ev && (ev.type || ev.kind) != null ? (ev.type || ev.kind) : '';
-    const chars = p.chars != null ? p.chars : (p.approx_tokens != null ? p.approx_tokens : '');
-    return 'source: ' + src + '\nkind: ' + kind + '\nchars: ' + chars;
+  function _clear() {
+    if (_card) _card.remove();
+    _card = null;
+    _body = null;
+    _head = null;
+    _rootId = null;
+    _cid = null;
   }
 
-  function _render() {
+  function _statusDot(status) {
+    const s = String(status || '');
+    if (s === 'completed' || s === 'ok') return 'done';
+    if (s === 'failed' || s === 'error' || s === 'cancelled') return 'fail';
+    return '';
+  }
+
+  function _toolLabel(step) {
+    const tool = step.tool || step.event_type || 'event';
+    const status = String(step.status || '');
+    let txt = tool;
+    if (status && status !== 'running') txt += ' · ' + status;
+    if (step.content) {
+      let c = String(step.content).replace(/\s+/g, ' ').trim();
+      if (c.length > 130) c = c.slice(0, 130) + '…';
+      txt += ' · ' + c;
+    }
+    return txt;
+  }
+
+  function _childSummary(child) {
+    let r = null;
+    try { r = typeof child.result === 'string' ? JSON.parse(child.result) : child.result; } catch (e) {}
+    const summary = (r && (r.summary || r.error)) || '';
+    return '#' + child.id + ' · ' + (child.status || 'unknown') +
+      (summary ? ' · ' + String(summary).replace(/\s+/g, ' ').slice(0, 120) : '');
+  }
+
+  function _render(data) {
     const card = _ensureCard();
-    if (!card) return;
-    if (!_lines.length) {
-      card.style.display = 'none';
+    if (!card || !data || !data.root) {
+      if (card) card.style.display = 'none';
       return;
+    }
+    const root = data.root;
+    const runId = root.id;
+    const active = !!root.active;
+    if (String(runId) !== String(_rootId)) {
+      _rootId = runId;
+      _manual = false;
+      _collapsed = !active;
+    } else if (!active && !_manual) {
+      _collapsed = true;
+    }
+    const steps = (data.steps || []).filter(function (s) {
+      return s.tool || s.event_type === 'run_end';
+    });
+    const children = data.children || [];
+    const approvals = data.approvals || [];
+    const statusMap = {
+      completed: '已完成', failed: '失败', cancelled: '已取消', interrupted: '已中断',
+      partial: '部分完成', awaiting_approval: '等待审批', awaiting_user: '等待回复',
+      running: '运行中', queued: '排队中'
+    };
+    const meta = (active ? '进行中' : (statusMap[root.status] || root.status || '已结束')) +
+      ' · ' + steps.length + ' 步' +
+      ' · ' + children.length + ' 子任务' +
+      (approvals.length ? ' · ' + approvals.length + ' 待审批' : '');
+    _head.querySelector('.cp-dot').className = 'cp-dot ' + _statusDot(active ? 'running' : root.status);
+    _head.querySelector('.cp-meta').textContent = meta;
+    _body.innerHTML = '';
+
+    const shown = steps.slice(-8);
+    if (!shown.length && !children.length && !approvals.length) {
+      const empty = document.createElement('div');
+      empty.className = 'cp-empty';
+      empty.textContent = '本轮没有工具调用、子任务或待审批项';
+      _body.appendChild(empty);
+    }
+    shown.forEach(function (s) {
+      const row = document.createElement('div');
+      row.className = 'cp-row' +
+        ((s.status === 'failed' || s.status === 'error') ? ' fail' : '');
+      row.innerHTML = '<span class="cp-ico">' + (s.status === 'running' ? '…' : '•') +
+        '</span><span class="cp-txt"></span>';
+      row.querySelector('.cp-txt').textContent = _toolLabel(s);
+      row.title = _toolLabel(s);
+      _body.appendChild(row);
+    });
+    if (children.length) {
+      const sub = document.createElement('div');
+      sub.className = 'cp-sub';
+      sub.textContent = '子任务（点击打开子任务面板）';
+      _body.appendChild(sub);
+      children.forEach(function (child) {
+        const row = document.createElement('div');
+        row.className = 'cp-row cp-child';
+        row.dataset.childId = child.id;
+        row.innerHTML = '<span class="cp-ico">▣</span><span class="cp-txt"></span>';
+        row.querySelector('.cp-txt').textContent = _childSummary(child);
+        row.title = _childSummary(child);
+        row.onclick = function (ev) {
+          ev.stopPropagation();
+          try { window.openChildWindow && window.openChildWindow('agents', child.id); } catch (e) {}
+        };
+        _body.appendChild(row);
+      });
+    }
+    if (approvals.length) {
+      const sub = document.createElement('div');
+      sub.className = 'cp-sub';
+      sub.textContent = '待审批';
+      _body.appendChild(sub);
+      approvals.slice(0, 3).forEach(function (a) {
+        const row = document.createElement('div');
+        row.className = 'cp-row cp-approval';
+        row.innerHTML = '<span class="cp-ico">⚠</span><span class="cp-txt"></span>';
+        row.querySelector('.cp-txt').textContent =
+          'run #' + a.run_id + ' step ' + a.step_id + ' · ' + (a.tool_id || 'tool') +
+          (a.target ? ' · ' + String(a.target).slice(0, 100) : '');
+        _body.appendChild(row);
+      });
     }
     card.style.display = '';
-    const shown = _lines.slice(-MAX_LINES);
-    _list.innerHTML = '';
-    shown.forEach(function (item) {
-      const row = document.createElement('div');
-      row.className = 'cp-row';
-      row.textContent = item.text;
-      row.title = item.text;
-      row.addEventListener('click', function () {
-        if (!_detail) return;
-        const isSame = _detail.classList.contains('open') && _detail.dataset.seq === String(item.seq);
-        if (isSame) {
-          _detail.classList.remove('open');
-          _detail.dataset.seq = '';
-          return;
-        }
-        _detail.textContent = item.detail;
-        _detail.dataset.seq = String(item.seq);
-        _detail.classList.add('open');
-      });
-      _list.appendChild(row);
-    });
+    _applyCollapsed();
   }
 
-  function _pushEvent(ev) {
-    const seq = ev && ev.seq != null ? Number(ev.seq) : null;
-    if (seq != null && Number.isFinite(seq)) {
-      if (seq <= _lastSeq) return; // 去重
-      _lastSeq = seq;
-      if (_cid) _saveSeq(_cid, _lastSeq);
-    }
-    if (ev && (ev.type === 'final' || ev.kind === 'final' ||
-               ev.type === 'error' || ev.kind === 'error')) {
-      _closeStream();
+  async function _tick() {
+    const cid = (window.chatState && window.chatState.conversationId) || null;
+    if (!cid) {
+      if (_cid !== null) _clear();
       return;
     }
-    _lines.push({
-      seq: seq != null ? seq : _lines.length,
-      text: _describe(ev),
-      detail: _detailText(ev),
-    });
-    if (_lines.length > MAX_LINES) _lines = _lines.slice(-MAX_LINES);
-    _render();
-  }
-
-  function _closeStream() {
-    if (_abort) {
-      try { _abort.abort(); } catch (e) { /* ignore */ }
-      _abort = null;
-    }
-  }
-
-  function _handleFrame(raw) {
-    // 一个 SSE 事件块，可能含多行 data:
-    const lines = String(raw).split(/\r?\n/);
-    const dataLines = [];
-    for (let i = 0; i < lines.length; i++) {
-      const ln = lines[i];
-      if (ln.indexOf('data:') === 0) {
-        dataLines.push(ln.slice(5).replace(/^ /, ''));
-      }
-    }
-    if (!dataLines.length) return;
-    const payload = dataLines.join('\n').trim();
-    if (!payload || payload === '[DONE]') return;
-    let ev;
+    if (_cid !== null && String(_cid) !== String(cid)) _clear();
+    _cid = cid;
+    if (_inflight) return;
+    _inflight = true;
     try {
-      ev = JSON.parse(payload);
-    } catch (e) {
-      return;
-    }
-    if (Array.isArray(ev)) {
-      ev.forEach(_pushEvent);
-    } else {
-      _pushEvent(ev);
-    }
-  }
-
-  async function _consume(cid) {
-    if (_stopped) return;
-    const token = _token();
-    const url = '/messages/' + encodeURIComponent(cid) +
-      '/events/stream?after_seq=' + encodeURIComponent(String(_lastSeq)) +
-      '&timeout=' + STREAM_TIMEOUT;
-    const ctrl = new AbortController();
-    _abort = ctrl;
-    try {
-      const resp = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Authorization': 'Bearer ' + token,
-          'Accept': 'text/event-stream',
-        },
-        signal: ctrl.signal,
+      const r = await fetch('/messages/' + encodeURIComponent(cid) + '/process', {
+        headers: { Authorization: 'Bearer ' + _token() }
       });
-      if (!resp.ok || !resp.body) {
-        throw new Error('HTTP ' + resp.status);
-      }
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buf = '';
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buf += decoder.decode(chunk.value, { stream: true });
-        // SSE 事件以空行分隔
-        let idx;
-        while ((idx = buf.indexOf('\n\n')) !== -1) {
-          const frame = buf.slice(0, idx);
-          buf = buf.slice(idx + 2);
-          _handleFrame(frame);
-          if (_stopped) break;
-        }
-        if (_stopped) break;
-      }
-      if (buf.trim()) _handleFrame(buf);
+      if (!r.ok) return;
+      _render(await r.json());
     } catch (e) {
-      // 连接中断/超时：稍后由会话检查循环重连
+      // Keep the last projection; a transient read failure should not blank it.
     } finally {
-      if (_abort === ctrl) _abort = null;
-    }
-  }
-
-  function _connect(cid) {
-    _closeStream();
-    _stopped = false;
-    _lastSeq = _loadSeq(cid);
-    _clearCard();
-    _consume(cid);
-  }
-
-  function _tick() {
-    const state = window.chatState || {};
-    const cid = state.conversationId || null;
-    if (cid !== _cid) {
-      // 会话变化：关闭旧连接并清空卡片
-      _closeStream();
-      _cid = cid;
-      _clearCard();
-      if (cid) {
-        _connect(cid);
-      } else {
-        _stopped = true;
-      }
-      return;
-    }
-    if (!cid) return;
-    // 同一会话：若流已结束（final 或断开）且未 final，则重连
-    if (!_abort && !_stopped) {
-      _consume(cid);
-    }
-    if (_lines.length && (!_card || !document.body.contains(_card))) {
-      _render();
+      _inflight = false;
     }
   }
 
@@ -321,24 +262,15 @@
   }
 
   function stop() {
-    if (_timer) {
-      clearInterval(_timer);
-      _timer = null;
-    }
-    _closeStream();
-    _stopped = true;
+    if (_timer) { clearInterval(_timer); _timer = null; }
   }
 
   function clear() {
-    _clearCard();
+    _clear();
   }
 
   window.SASES = window.SASES || {};
   window.SASES.chatProcess = { start: start, stop: stop, clear: clear };
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
-  } else {
-    start();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
