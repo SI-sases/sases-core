@@ -441,8 +441,8 @@ export async function refreshChildWindow() {
     try {
       const cid = chatSessionStore.activeCid;
       if (cid) {
-        const rt = await getJSON('/agent-runtime/conversations/' + encodeURIComponent(cid) + '/children');
-        state.runtimeChildren = rt.children || [];
+        const proc = await getJSON('/messages/' + encodeURIComponent(cid) + '/process');
+        state.runtimeChildren = proc.children || [];
       }
     } catch (e) {}
     renderChildWindow();
