@@ -174,4 +174,24 @@ var __ib=document.getElementById('install-btn');if(__ib)__ib.onclick=async funct
   if(saved==='en')apply('en');
 })();
 </script>
+<script>
+(function(){
+  var localRuntime = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '8765';
+  if (!localRuntime) return;
+  var box = document.querySelector('.login-box');
+  if (!box) return;
+  var wrap = document.createElement('div');
+  wrap.style.cssText = 'margin-top:14px;text-align:center;';
+  wrap.innerHTML = '<button id="local-mode-continue" class="login-btn" style="background:#f3f4f6;color:#1f2937;border:1px solid #d1d5db;">进入本地模式 / Continue Locally</button>';
+  box.appendChild(wrap);
+  var btn = document.getElementById('local-mode-continue');
+  if (btn) btn.onclick = function(){
+    localStorage.setItem('sases_token','local');
+    localStorage.setItem('sases_user_id','1');
+    localStorage.setItem('sases_username','local');
+    localStorage.setItem('sases_sas_id','local');
+    location.href = '/static/app.html';
+  };
+})();
+</script>
 </body></html>

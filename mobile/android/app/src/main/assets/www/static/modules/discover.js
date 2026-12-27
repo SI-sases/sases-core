@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { shareSystem } from './system_share.js';
+import { mount as sceneMount, bindInteractions, consumeLongpress } from './scene_renderer.js';
 
 let initialized = false;
 
@@ -21,7 +22,7 @@ export function initDiscover() {
 
 function renderDiscoverEntries(container) {
   // 智维空间暂时关闭；恢复时由宿主注入 window.SASES_ZHIWEI_ENABLED=true。
-  const wisdomEnabled = true;
+  const wisdomEnabled = !(window.SASES_ZHIWEI_ENABLED === false || window.SASES_ZHIWEI_ENABLED === 'false');
   const entries = [
     ...(wisdomEnabled ? [{ icon: '🌌', title: t('wisdom_space'), desc: t('discover_wisdom_desc'), action: 'wisdom' }] : []),
     { icon: '📷', title: t('scan'), desc: t('scan_qr_or_seed'), action: 'scan' },
@@ -115,7 +116,7 @@ async function openWisdomMap() {
       </div>
       <div class="map-header">
         <div class="map-stat">
-          <span class="map-stat-label">${t('discover_points')}${mapData.credits_source === 'desktop_snapshot' ? ' · 桌面只读' : (mapData.credits_source === 'hz_readonly' ? ' · HZ只读' : (mapData.credits_source === 'hz_cached' ? ' · HZ缓存' : ''))}</span>
+          <span class="map-stat-label">${t('discover_points')}${mapData.credits_source === 'desktop_snapshot' ? ' · 桌面只读' : (mapData.credits_source === 'hz_readonly' ? ' · HZ只读' : '')}</span>
           <span class="map-stat-value" id="map-credits">${mapData.credits}</span>
         </div>
         <div class="map-stat">
@@ -339,6 +340,17 @@ function openPublishedNodeMenu(m, el, x, y) {
     }
   };
   menu.appendChild(shareBtn);
+  const graphUid = String(m.graph_uid || (String(m.node_uid || '').split('.').pop() || ''));
+  if (isOwner && graphUid) {
+    const openBtn = document.createElement('button');
+    openBtn.textContent = '打开节点编辑器';
+    openBtn.onclick = function (ev) {
+      ev.stopPropagation();
+      window.open('/static/node_editor.html?graph_uid=' + encodeURIComponent(graphUid), '_blank');
+      menu.remove();
+    };
+    menu.appendChild(openBtn);
+  }
   if (isOwner) {
   const btn = document.createElement('button');
   btn.textContent = '取消发布';
@@ -412,28 +424,21 @@ function renderSceneObjects(objects) {
   const sceneListAll = (objects || []).filter(o => o && o.visible_in_wisdom && o.node_id);
   const sceneList = sceneListAll.slice(0, 24);
   sceneList.forEach(function (o, sceneIndex) {
-    const el = document.createElement('button');
-    el.className = 'wisdom-scene-object';
-    const slot = sceneSlot('scene', o.node_uid || o.node_id || sceneIndex, sceneIndex, sceneList.length);
-    el.style.left = slot.left + 'px';
-    el.style.top = slot.top + 'px';
-    const sceneTitle = wisdomNodeTitles[o.node_uid] || String(o.node_uid || '节点').replace(/^[^.]+\./, '');
-    el.textContent = sceneTitle;
-    el.title = sceneTitle + ' · 打开节点编辑器';
-    let _lpTimer = null;
-    el.onclick = function (ev) {
-      ev.stopPropagation();
-      if (el.dataset.longpress === '1') { el.dataset.longpress = ''; return; }
-      window.open('/static/node_editor.html?graph_uid=' + encodeURIComponent(o.graph_uid), '_blank');
+    const renderEl = function () {
+      const el = document.createElement('button');
+      el.className = 'wisdom-scene-object';
+      const sceneTitle = wisdomNodeTitles[o.node_uid] || String(o.node_uid || '节点').replace(/^[^.]+\./, '');
+      el.textContent = sceneTitle;
+      el.title = sceneTitle + ' · 打开节点编辑器';
+      el.onclick = function (ev) {
+        ev.stopPropagation();
+        if (consumeLongpress(el)) return;
+        window.open('/static/node_editor.html?graph_uid=' + encodeURIComponent(o.graph_uid), '_blank');
+      };
+      bindInteractions(el, { openMenu: function (x, y) { openSceneObjectMenu(o, x, y); } });
+      return el;
     };
-    el.oncontextmenu = function (ev) { ev.preventDefault(); ev.stopPropagation(); openSceneObjectMenu(o, ev.clientX, ev.clientY); };
-    el.addEventListener('pointerdown', function (ev) {
-      if (ev.pointerType === 'mouse') return;
-      _lpTimer = setTimeout(function () { el.dataset.longpress = '1'; openSceneObjectMenu(o, ev.clientX, ev.clientY); }, 650);
-    });
-    el.addEventListener('pointerup', function () { clearTimeout(_lpTimer); });
-    el.addEventListener('pointercancel', function () { clearTimeout(_lpTimer); });
-    box.appendChild(el);
+    sceneMount(box, 'scene_object', o, sceneIndex, sceneList.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 }
 
@@ -462,36 +467,36 @@ function renderMapNodes(mapData) {
 
   renderTasks.forEach((task, taskIndex) => {
     const ring = getTaskRing(task.distance_meters);
-    const slot = sceneSlot('task', task.id, taskIndex, renderTasks.length);
 
-    const node = document.createElement('div');
-    node.className = `map-node map-node-${ring}`;
-    node.style.left = slot.left + 'px';
-    node.style.top = slot.top + 'px';
-    node.dataset.taskId = task.id;
+    const renderEl = function () {
+      const node = document.createElement('div');
+      node.className = `map-node map-node-${ring}`;
+      node.dataset.taskId = task.id;
 
-    const rarityColor = getRarityColor(task.pet_level);
+      const rarityColor = getRarityColor(task.pet_level);
 
-    node.innerHTML = `
+      node.innerHTML = `
       <div class="map-node-icon" style="border-color:${rarityColor};">
         <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="${rarityColor}"/><text x="20" y="27" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" font-family="Arial, sans-serif">!</text></svg>
       </div>
     `;
 
-    const title = String(task.title || task.node_uid || '任务');
-    node.title = title;
-    node.setAttribute('aria-label', title);
-    const nodeLabel = document.createElement('div');
-    nodeLabel.className = 'map-node-level';
-    nodeLabel.textContent = title.length > 12 ? title.slice(0, 12) + '…' : title;
-    node.appendChild(nodeLabel);
+      const title = String(task.title || task.node_uid || '任务');
+      node.title = title;
+      node.setAttribute('aria-label', title);
+      const nodeLabel = document.createElement('div');
+      nodeLabel.className = 'map-node-level';
+      nodeLabel.textContent = title.length > 12 ? title.slice(0, 12) + '…' : title;
+      node.appendChild(nodeLabel);
 
-    node.onclick = (e) => {
-      e.stopPropagation();
-      openTaskPreview(task);
+      node.onclick = (e) => {
+        e.stopPropagation();
+        openTaskPreview(task);
+      };
+      return node;
     };
 
-    container.appendChild(node);
+    sceneMount(container, 'task', task, taskIndex, renderTasks.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 
   const moreTasks = mapData.tasks.slice(renderTasks.length);
@@ -952,14 +957,14 @@ async function renderDemoNodes(mapData) {
   const renderIcons = icons;
   const rings = [300,300,300, 560,560,560,560, 880,880,880, 1150,1150,1150,1150];
   renderIcons.forEach(function (item, i) {
-    const el = document.createElement('div');
-    el.className = 'wisdom-user-node';
-    const slot = sceneSlot('user', item.id || item.label || i, i, renderIcons.length);
-    el.style.left = slot.left + 'px';
-    el.style.top = slot.top + 'px';
-    el.innerHTML = '<img src="' + item.icon + '" alt=""><span>' + item.label + '</span>';
-    el.onclick = function (e) { e.stopPropagation(); alert(item.label + ' · Demo 用户节点'); };
-    users.appendChild(el);
+    const renderEl = function () {
+      const el = document.createElement('div');
+      el.className = 'wisdom-user-node';
+      el.innerHTML = '<img src="' + item.icon + '" alt=""><span>' + item.label + '</span>';
+      el.onclick = function (e) { e.stopPropagation(); alert(item.label + ' · Demo 用户节点'); };
+      return el;
+    };
+    sceneMount(users, 'user', item, i, renderIcons.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 
   const demo = document.getElementById('map-demo-container');
@@ -968,20 +973,35 @@ async function renderDemoNodes(mapData) {
   try {
     const facilities = (await api.listBaseFacilities()).facilities || [];
     const fvp = sceneViewport();
+    const facilitySlot = function (kind, key, index) {
+      const ang = -Math.PI / 2 + index * (Math.PI * 2 / 4) + 0.18;
+      const radius = 190 + (index % 2) * 32;
+      return { left: fvp.centerX + Math.cos(ang) * radius, top: fvp.centerY + Math.sin(ang) * radius };
+    };
     facilities.slice(0, 4).forEach(function (f, i) {
-      const el = document.createElement('div');
-      el.className = 'wisdom-facility-node';
-      const ang = -Math.PI / 2 + i * (Math.PI * 2 / 4) + 0.18;
-      const radius = 190 + (i % 2) * 32;
-      el.style.left = (fvp.centerX + Math.cos(ang) * radius) + 'px';
-      el.style.top = (fvp.centerY + Math.sin(ang) * radius) + 'px';
-      el.innerHTML = '<b>🏪</b><span>' + String(f.facility_type || '基础设施') + '</span>';
-      el.onclick = function () { alert('基础设施 Demo：暂未开放实际产出'); };
-      demo.appendChild(el);
+      const renderEl = function () {
+        const el = document.createElement('div');
+        el.className = 'wisdom-facility-node';
+        el.innerHTML = '<b>🏪</b><span>' + String(f.facility_type || '基础设施') + '</span>';
+        el.onclick = function () { alert('基础设施 Demo：暂未开放实际产出'); };
+        return el;
+      };
+      sceneMount(demo, 'facility', f, i, 4, { sceneSlot: facilitySlot, render: renderEl });
     });
   } catch (e) {}
   try {
-    const ms = ((await api.getNodeRecommendations()).items || []).filter(function (m) {
+    const [recs, own] = await Promise.all([
+      api.getNodeRecommendations().catch(function () { return { items: [] }; }),
+      api.listNodeManifests().catch(function () { return { manifests: [] }; })
+    ]);
+    const byUid = new Map();
+    ((own && own.manifests) || []).forEach(function (m) {
+      if (m && m.node_uid) byUid.set(String(m.node_uid), m);
+    });
+    ((recs && recs.items) || []).forEach(function (m) {
+      if (m && m.node_uid && !byUid.has(String(m.node_uid))) byUid.set(String(m.node_uid), m);
+    });
+    const ms = Array.from(byUid.values()).filter(function (m) {
       return !!(m && m.content && Array.isArray(m.content.items) && m.content.items.length);
     });
     window.__wisdomRefreshPublished = async function () {
@@ -990,35 +1010,22 @@ async function renderDemoNodes(mapData) {
       } catch (e) {}
     };
     ms.forEach(function (m, i) {
-      const el = document.createElement('div');
-      el.className = 'wisdom-manifest-node';
-      el.dataset.nodeUid = String(m.node_uid || '');
-      const slot = sceneSlot('node', m.node_uid || m.title || i, i, ms.length);
-      el.style.left = slot.left + 'px';
-      el.style.top = slot.top + 'px';
-      el.innerHTML = '<b>🧩</b><span>' + String(m.title || m.node_uid) + '</span>';
-      el.oncontextmenu = function (ev) {
-        ev.preventDefault(); ev.stopPropagation();
-        openPublishedNodeMenu(m, el, ev.clientX, ev.clientY);
+      const renderEl = function () {
+        const el = document.createElement('div');
+        el.className = 'wisdom-manifest-node';
+        el.dataset.nodeUid = String(m.node_uid || '');
+        el.innerHTML = '<b>🧩</b><span>' + String(m.title || m.node_uid) + '</span>';
+        bindInteractions(el, {
+          openMenu: function (x, y) { openPublishedNodeMenu(m, el, x, y); },
+          extraPointerMove: true,
+        });
+        return el;
       };
-      let manifestHold = null;
-      el.addEventListener('pointerdown', function (ev) {
-        if (ev.pointerType === 'mouse') return;
-        const x = ev.clientX, y = ev.clientY;
-        manifestHold = setTimeout(function () {
-          el.dataset.longpress = '1';
-          openPublishedNodeMenu(m, el, x, y);
-        }, 650);
-      });
-      el.addEventListener('pointerup', function () { clearTimeout(manifestHold); });
-      el.addEventListener('contextmenu', function (ev) {
-        ev.preventDefault(); ev.stopPropagation();
-        openPublishedNodeMenu(m, el, ev.clientX, ev.clientY);
-      });
-      el.addEventListener('pointercancel', function () { clearTimeout(manifestHold); });
-      el.addEventListener('pointermove', function () { clearTimeout(manifestHold); });
+      const el = sceneMount(demo, 'node', m, i, ms.length, { sceneSlot: sceneSlot, render: renderEl });
+      if (!el) return;
       el.onclick = async function (e) {
         e.stopPropagation();
+        if (consumeLongpress(el)) return;
         if (el.dataset.longpress === '1') { el.dataset.longpress = ''; return; }
         // 同步阶段先开窗口，避免 await 之后 window.open 被浏览器弹窗拦截
         const preWin = window.open('', '_blank');
@@ -1050,7 +1057,6 @@ async function renderDemoNodes(mapData) {
           else { window.open(url, '_blank'); }
         } catch (err) { if (preWin) { try { preWin.close(); } catch (e5) {} } alert('节点调用失败：' + String(err && err.message || err)); }
       };
-      demo.appendChild(el);
     });
   } catch (e) {}
   try {

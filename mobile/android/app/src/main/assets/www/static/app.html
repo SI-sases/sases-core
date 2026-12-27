@@ -309,7 +309,8 @@
 
   </div>
 <!-- 版本号已提升至 20261031，强制清除 Edge 浏览器缓存 -->
-<script src="/static/dist/app.min.js?v=20261227-localctl1"></script>
+<script src="/static/file_reference.js?v=20261225-fileref1"></script>
+<script src="/static/dist/app.min.js?v=20261227-local-sync1"></script>
 <script type="module" src="/static/modules/api_pill.js"></script>
 
 <!-- Capability settings as an in-app modal; never navigate to the mobile pages. -->
@@ -328,6 +329,9 @@
     var m = document.getElementById('cap-modal');
     var f = document.getElementById('cap-modal-frame');
     if (!m || !f) return;
+    if (window.closeCapabilityPanel) window.closeCapabilityPanel();
+    var cp = document.getElementById('capsule-panel');
+    if (cp) cp.classList.remove('show');
     m.style.display = 'flex';
     if (!f.dataset.loaded) {
       setTimeout(function () {

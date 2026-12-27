@@ -82,9 +82,18 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 // Keep the mobile WebView bundle in sync with the shared browser bundle.
+// app.html is intentionally excluded because the mobile local runtime loads
+// local_remote_entry.js / local_model_setup.js from its own wrapper; keep the
+// mobile-specific app.html shell.
 tasks.register("syncSharedFrontend", Copy) {
-    from rootProject.file("../../static/dist/app.min.js")
-    into file("src/main/assets/www/static/dist")
+    from(rootProject.file("../../static")) {
+        exclude "app.html"
+        exclude "downloads/**"
+        exclude "_ui_shots/**"
+        exclude "**/*.bak*"
+        exclude "**/*.agentbak"
+    }
+    into file("src/main/assets/www/static")
 }
 tasks.named("preBuild").configure {
     dependsOn("syncSharedFrontend")

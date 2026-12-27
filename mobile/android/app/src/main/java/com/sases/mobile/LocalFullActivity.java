@@ -147,6 +147,16 @@ public class LocalFullActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void stopBackground() {
+            Intent service = new Intent(LocalFullActivity.this, SasesBackgroundService.class);
+            LocalFullActivity.this.stopService(service);
+            SharedPreferences prefs = LocalFullActivity.this.getSharedPreferences(
+                    "sases_background", MODE_PRIVATE);
+            prefs.edit().remove("token").apply();
+            LocalRuntime.clearHz(LocalFullActivity.this);
+        }
+
+        @JavascriptInterface
         public void shareText(String text) {
             final String value = text == null ? "" : text;
             runOnUiThread(() -> {

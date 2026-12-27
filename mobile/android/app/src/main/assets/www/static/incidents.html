@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SASES 失败事件</title>
+<style>
+  body{margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:#0f1115;color:#e8edf5}
+  .wrap{max-width:860px;margin:6vh auto;padding:0 18px}
+  h1{font-size:20px;margin:0 0 8px}
+  p{color:#8b95a7}
+  .bar{display:flex;gap:10px;margin:18px 0}
+  input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #2a3140;background:#141821;color:#e8edf5}
+  button{padding:10px 16px;border:0;border-radius:10px;background:#4da3ff;color:#08111f;font-weight:600;cursor:pointer}
+  .card{background:#1a1f2b;border:1px solid #2a3140;border-radius:12px;padding:16px;margin:12px 0}
+  .code{color:#ff8a8a;font-weight:700}
+  .meta{color:#8b95a7;font-size:12px}
+  pre{white-space:pre-wrap;background:#0b0e14;padding:10px;border-radius:8px;color:#c9d6ea;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>子 AGI 失败事件</h1>
+  <p>按主 AGI run_id 查看 incident；不要在这里直接重试，让主 AGI 先 triage。</p>
+  <div class="bar">
+    <input id="rid" placeholder="parent_run_id，例如 631">
+    <button id="go">查询</button>
+  </div>
+  <div id="list"></div>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:16px">群智能体</h2>
+    <p style="margin:0 0 10px">以群成员/智能体身份发送群消息；不改群页面布局。</p>
+    <select id="group-select" style="width:100%;padding:10px;border-radius:8px;border:1px solid #2a3140;background:#141821;color:#e8edf5"></select>
+    <select id="group-agent-select" style="width:100%;margin-top:8px;padding:10px;border-radius:8px;border:1px solid #2a3140;background:#141821;color:#e8edf5"></select>
+    <textarea id="group-q" placeholder="输入群消息" style="width:100%;box-sizing:border-box;margin-top:10px;min-height:60px;padding:10px;border-radius:8px;border:1px solid #2a3140;background:#141821;color:#e8edf5"></textarea>
+    <button id="group-bind" style="margin-top:10px;background:#2a3140">绑定到群</button>
+    <button id="group-suggest" style="margin-top:10px;background:#2a3140">生成回复</button>
+    <button id="group-quota" style="margin-top:10px;background:#2a3140">检查额度</button>
+    <button id="group-go" style="margin-top:10px">发送</button>
+    <pre id="group-out" style="display:none"></pre>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:16px">好友智能体</h2>
+    <p style="margin:0 0 10px">只显示已配置且可调用的好友 agent；调用失败会返回结构化原因。</p>
+    <select id="friend-select" style="width:100%;padding:10px;border-radius:8px;border:1px solid #2a3140;background:#141821;color:#e8edf5"></select>
+    <textarea id="friend-q" placeholder="输入问题" style="width:100%;box-sizing:border-box;margin-top:10px;min-height:64px;padding:10px;border-radius:8px;border:1px solid #2a3140;background:#141821;color:#e8edf5"></textarea>
+    <button id="friend-go" style="margin-top:10px">调用</button>
+    <pre id="friend-out" style="display:none"></pre>
+  </div>
+  <p><a style="color:#4da3ff" href="/static/index.html">返回聊天</a></p>
+</div>
+<script>
+(function(){
+  const token = localStorage.getItem('sases_token') || '';
+  const list = document.getElementById('list');
+  async function load(){
+    const rid=(document.getElementById('rid').value||'').trim();
+    if(!rid){ list.textContent='请输入 parent_run_id'; return; }
+    if(!token){ list.textContent='未登录'; return; }
+    list.textContent='加载中...';
+    try{
+      const r=await fetch('/agent-runtime/incidents?parent_run_id='+encodeURIComponent(rid),{headers:{Authorization:'Bearer '+token}});
+      const d=await r.json();
+      if(!r.ok) throw new Error(d.detail||('HTTP '+r.status));
+      const rows=d.incidents||[];
+      if(!rows.length){ list.textContent='没有 incident'; return; }
+      list.innerHTML='';
+      for(const it of rows){
+        const el=document.createElement('div'); el.className='card';
+        el.innerHTML='<div class="code">'+it.error_code+'</div>'+
+          '<div class="meta">child '+it.child_run_id+' · retryable='+it.retryable+' · '+it.created_at+'</div>'+
+          '<pre>'+String(it.evidence||'').replace(/</g,'&lt;')+'</pre>'+
+          '<div class="meta">'+String(it.suggested_action||'')+'</div>';
+        list.appendChild(el);
+      }
+    }catch(e){ list.textContent='加载失败：'+(e.message||e); }
+  }
+  document.getElementById('go').onclick=load;
+
+  const fs=document.getElementById('friend-select'), fq=document.getElementById('friend-q'), fg=document.getElementById('friend-go'), fo=document.getElementById('friend-out');
+  async function loadFriends(){
+    if(!token) return;
+    try{
+      const r=await fetch('/agents/friends',{headers:{Authorization:'Bearer '+token}}); const d=await r.json();
+      fs.innerHTML='';
+      for(const f of (d.friends||[]).filter(x=>x.callable)){
+        const o=document.createElement('option'); o.value=f.agent_id; o.textContent=f.name+' · '+f.agent_id; fs.appendChild(o);
+      }
+      if(!fs.options.length){ const o=document.createElement('option'); o.value=''; o.textContent='没有可调用好友智能体'; fs.appendChild(o); }
+    }catch(e){ fs.innerHTML='<option>好友加载失败</option>'; }
+  }
+  fg.onclick=async function(){
+    const agent=fs.value, q=fq.value.trim();
+    if(!agent||!q){ fo.style.display='block'; fo.textContent='请选择好友并输入问题'; return; }
+    fg.disabled=true; fo.style.display='block'; fo.textContent='调用中...';
+    try{
+      const r=await fetch('/agents/call',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({agent_id:agent,query:q})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.detail||d.error||('HTTP '+r.status));
+      fo.textContent=(d.response||'')+'\n\nprice='+(d.price??'')+' provider_income='+(d.provider_income??'');
+    }catch(e){ fo.textContent='调用失败：'+(e.message||e); }
+    finally{ fg.disabled=false; }
+  };
+  loadFriends();
+
+  const gs=document.getElementById('group-select'), gas=document.getElementById('group-agent-select'), gq=document.getElementById('group-q'), gg=document.getElementById('group-go'), go=document.getElementById('group-out');
+  async function loadGroupsAndAgents(){
+    if(!token) return;
+    try{
+      const [gr,ar]=await Promise.all([
+        fetch('/group/list',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json()),
+        fetch('/agents/list',{headers:{Authorization:'Bearer '+token}}).then(r=>r.json())
+      ]);
+      gs.innerHTML=''; (gr.groups||[]).forEach(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=g.name;gs.appendChild(o);});
+      gas.innerHTML=''; (ar.agents||[]).forEach(a=>{const o=document.createElement('option');o.value=a.agent_id;o.textContent=a.name+' · '+a.agent_id;gas.appendChild(o);});
+      if(!gs.options.length){const o=document.createElement('option');o.textContent='没有群';gs.appendChild(o);}
+      if(!gas.options.length){const o=document.createElement('option');o.textContent='没有可用智能体';gas.appendChild(o);}
+    }catch(e){ go.style.display='block'; go.textContent='群/智能体加载失败'; }
+  }
+  
+  const gb=document.getElementById('group-bind');
+  gb.onclick=async function(){
+    const gid=gs.value, aid=gas.value;
+    if(!gid||!aid){ go.style.display='block'; go.textContent='请选择群和智能体'; return; }
+    gb.disabled=true; go.style.display='block'; go.textContent='绑定中...';
+    try{
+      const r=await fetch('/group/'+gid+'/resource-pool/bind',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({agent_id:aid,model_id:aid,daily_limit:100})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.detail||d.error||('HTTP '+r.status));
+      go.textContent='已绑定：'+JSON.stringify(d);
+    }catch(e){ go.textContent='绑定失败：'+(e.message||e); }
+    finally{ gb.disabled=false; }
+  };
+
+  
+  const gsg=document.getElementById('group-suggest');
+  gsg.onclick=async function(){
+    const gid=gs.value, aid=gas.value, q=gq.value.trim();
+    if(!gid||!aid||!q){ go.style.display='block'; go.textContent='请选择群、智能体并输入问题'; return; }
+    gsg.disabled=true; go.style.display='block'; go.textContent='生成中...';
+    try{
+      const r=await fetch('/group/'+gid+'/ai-suggest',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({agent_id:aid,question:q})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.detail||d.error||('HTTP '+r.status));
+      go.textContent=d.response||'';
+    }catch(e){ go.textContent='生成失败：'+(e.message||e); }
+    finally{ gsg.disabled=false; }
+  };
+
+  
+  const gqt=document.getElementById('group-quota');
+  gqt.onclick=async function(){
+    const gid=gs.value, aid=gas.value;
+    if(!gid||!aid){ go.style.display='block'; go.textContent='请选择群和智能体'; return; }
+    gqt.disabled=true; go.style.display='block'; go.textContent='检查中...';
+    try{
+      const r=await fetch('/group/'+gid+'/quota-check?agent_id='+encodeURIComponent(aid),{headers:{Authorization:'Bearer '+token}});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.detail||('HTTP '+r.status));
+      go.textContent=JSON.stringify(d);
+    }catch(e){ go.textContent='检查失败：'+(e.message||e); }
+    finally{ gqt.disabled=false; }
+  };
+
+  gg.onclick=async function(){
+    const gid=gs.value, aid=gas.value, q=gq.value.trim();
+    if(!gid||!aid||!q){ go.style.display='block'; go.textContent='请选择群、智能体并输入消息'; return; }
+    gg.disabled=true; go.style.display='block'; go.textContent='发送中...';
+    try{
+      const r=await fetch('/group/'+gid+'/messages',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({content:q,agent_id:aid})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(d.detail||d.error||('HTTP '+r.status));
+      go.textContent='已发送：'+JSON.stringify(d);
+    }catch(e){ go.textContent='发送失败：'+(e.message||e); }
+    finally{ gg.disabled=false; }
+  };
+  loadGroupsAndAgents().then(loadGroupPool);
+
+  async function loadGroupPool(){
+    const gid=gs.value; if(!gid||!token) return;
+    try{
+      const r=await fetch('/group/'+gid+'/resource-pool',{headers:{Authorization:'Bearer '+token}});
+      const d=await r.json(); const pool=(d.pool||[]);
+      const existing=new Set(Array.from(gas.options).map(o=>o.value));
+      for(const a of pool){
+        if(!a.agent_id||existing.has(a.agent_id)) continue;
+        const o=document.createElement('option'); o.value=a.agent_id; o.textContent=(a.model_name||a.agent_id)+' · '+a.agent_id; gas.appendChild(o);
+      }
+    }catch(e){}
+  }
+  gs.addEventListener('change',loadGroupPool);
+})();
+</script>
+</body>
+</html>

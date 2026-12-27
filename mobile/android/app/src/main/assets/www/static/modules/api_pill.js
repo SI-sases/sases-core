@@ -335,6 +335,11 @@
     if (clear) clear.onclick = function () { state.apis = []; state.tools = []; state.skills = []; state.mcp = []; save(); render(); };
   }
 
+  function closePanel() {
+    if (_panel) _panel.classList.remove('show');
+  }
+  window.closeCapabilityPanel = closePanel;
+
   function togglePanel() {
     css();
     if (!_panel) {
@@ -343,6 +348,8 @@
       document.body.appendChild(_panel);
     }
     if (_panel.classList.contains('show')) { _panel.classList.remove('show'); return; }
+    var capModal = document.getElementById('cap-modal');
+    if (capModal) capModal.style.display = 'none';
     var pill = document.getElementById('api-pill');
     var r = pill ? pill.getBoundingClientRect() : { left: 0, top: 0, width: 0 };
     if (!r.width) {

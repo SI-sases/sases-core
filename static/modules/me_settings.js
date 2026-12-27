@@ -82,6 +82,11 @@ export function openSettings() {
       } catch (e) { alert(e.message); }
     };
     document.getElementById('set-logout').onclick = () => {
+      try {
+        if (window.SASESNative && typeof window.SASESNative.stopBackground === 'function') {
+          window.SASESNative.stopBackground();
+        }
+      } catch (e) {}
       ['sases_token','sases_username','sases_user_id','sases_sas_id','sases_credits_cache'].forEach((k) => {
         localStorage.removeItem(k);
         sessionStorage.removeItem(k);
