@@ -27,6 +27,40 @@ function _renderRow(role, content, opts) {
   return row;
 }
 
+// Normalize a single bar / array of bars option into a flat array of elements.
+function _normalizeBars(value) {
+  const out = [];
+  const push = (v) => {
+    if (!v) return;
+    if (Array.isArray(v)) {
+      v.forEach(push);
+      return;
+    }
+    out.push(v);
+  };
+  push(value);
+  return out;
+}
+
+// Quote chip label prefix: file -> 文件：, text -> 文本：, otherwise 引用：.
+function _quotePrefix(ref) {
+  if (ref && ref.type === 'file') return '文件：';
+  if (ref && ref.kind === 'text') return '文本：';
+  return '引用：';
+}
+
+function _quoteLabel(ref) {
+  const r = ref || {};
+  const base = r.title || r.name || r.id || '';
+  const id = r.id != null && r.id !== '' ? String(r.id) : '';
+  let suffix = '';
+  if (id && r.type !== 'file' && r.kind !== 'text') {
+    // Avoid duplicating the id when it is already the displayed base text.
+    suffix = base && String(base) === id ? '' : '（' + id + '）';
+  }
+  return _quotePrefix(r) + (base ? String(base) : '') + suffix;
+}
+
 export class ChatView {
   constructor(root = document) {
     this.root = root;
@@ -63,8 +97,10 @@ export class ChatView {
   //   onQuoteClick: (ref) => void,     // optional: jump to referenced node
   //   onUnreadChange: (n) => void,     // optional: unread badge
   //   onCountChange: (n) => void,      // optional: message count badge
-  //   quoteBar: HTMLElement,           // optional: draft quote chip host
-  //   attachBar: HTMLElement,          // optional: draft attachment chip host
+  //   onReferencesChange: (refs) => void,   // optional: draft references changed
+  //   onAttachmentsChange: (atts) => void,  // optional: draft attachments changed
+  //   quoteBar / quoteBars: HTMLElement | HTMLElement[],   // draft quote chip hosts
+  //   attachBar / attachBars: HTMLElement | HTMLElement[], // draft attachment chip hosts
   //   scrollEl: HTMLElement            // optional: scroll container (defaults to container)
   // }
   mountHost(options) {
@@ -82,6 +118,15 @@ export class ChatView {
     // Hard constraint: host mode never streams.
     caps.streaming = false;
 
+    const quoteBars = _normalizeBars(options.quoteBars);
+    _normalizeBars(options.quoteBar).forEach((b) => {
+      if (quoteBars.indexOf(b) === -1) quoteBars.push(b);
+    });
+    const attachBars = _normalizeBars(options.attachBars);
+    _normalizeBars(options.attachBar).forEach((b) => {
+      if (attachBars.indexOf(b) === -1) attachBars.push(b);
+    });
+
     this.host = {
       container,
       scrollEl: options.scrollEl || container,
@@ -90,8 +135,10 @@ export class ChatView {
       onQuoteClick: options.onQuoteClick || null,
       onUnreadChange: options.onUnreadChange || null,
       onCountChange: options.onCountChange || null,
-      quoteBar: options.quoteBar || null,
-      attachBar: options.attachBar || null,
+      quoteBar: quoteBars[0] || null,
+      attachBar: attachBars[0] || null,
+      quoteBars,
+      attachBars,
       // Optional hooks so a classic-script host can keep its own arrays in
       // sync when a chip's × button removes an item.
       onReferencesChange: options.onReferencesChange || null,
@@ -238,59 +285,94 @@ export class ChatView {
   // ---- internal renderers ----
   _renderQuoteBar() {
     const h = this.host;
-    if (!h || !h.quoteBar) return;
-    const bar = h.quoteBar;
-    bar.innerHTML = '';
-    h.draft.references.forEach((ref, idx) => {
-      const chip = _el('span', 'quote-chip', ref.title || ref.name || ref.id || '引用');
-      chip.title = ref.title || ref.id || '';
-      const x = _el('button', 'quote-chip-x', '×');
-      x.type = 'button';
-      x.onclick = (ev) => {
+    if (!h) return;
+    const bars = h.quoteBars && h.quoteBars.length
+      ? h.quoteBars
+      : (h.quoteBar ? [h.quoteBar] : []);
+    if (!bars.length) return;
+    const refs = h.draft.references;
+    const empty = !refs.length;
+    bars.forEach((bar) => {
+      bar.innerHTML = '';
+      if (empty) {
+        bar.style.display = 'none';
+        return;
+      }
+      bar.style.display = '';
+      refs.forEach((ref, idx) => {
+        const chip = _el('span', 'quote-chip', _quoteLabel(ref));
+        chip.title = _quoteLabel(ref);
+        const x = _el('button', 'quote-chip-x', '×');
+        x.type = 'button';
+        x.onclick = (ev) => {
+          ev.stopPropagation();
+          h.draft.references.splice(idx, 1);
+          this._renderQuoteBar();
+          if (typeof h.onReferencesChange === 'function') {
+            h.onReferencesChange(h.draft.references.slice());
+          }
+        };
+        chip.appendChild(x);
+        if (typeof h.onQuoteClick === 'function') {
+          chip.onclick = () => h.onQuoteClick(ref);
+        }
+        bar.appendChild(chip);
+      });
+      const clear = _el('button', 'quote-bar-clear', '清空');
+      clear.type = 'button';
+      clear.onclick = (ev) => {
         ev.stopPropagation();
-        h.draft.references.splice(idx, 1);
+        h.draft.references = [];
         this._renderQuoteBar();
         if (typeof h.onReferencesChange === 'function') {
           h.onReferencesChange(h.draft.references.slice());
         }
       };
-      chip.appendChild(x);
-      if (typeof h.onQuoteClick === 'function') {
-        chip.onclick = () => h.onQuoteClick(ref);
-      }
-      bar.appendChild(chip);
+      bar.appendChild(clear);
     });
   }
 
   _renderAttachBar() {
     const h = this.host;
-    if (!h || !h.attachBar) return;
-    const bar = h.attachBar;
-    bar.innerHTML = '';
-    h.draft.attachments.forEach((att, idx) => {
-      const chip = _el('span', 'attach-chip');
-      const src = att.dataUrl || att.url || '';
-      const type = String(att.type || '').toLowerCase();
-      if (type.indexOf('image/') === 0 && src) {
-        const im = document.createElement('img');
-        im.src = src;
-        im.alt = att.name || '附件';
-        chip.appendChild(im);
-      } else {
-        chip.appendChild(_el('span', 'attach-chip-name', att.name || '附件'));
+    if (!h) return;
+    const bars = h.attachBars && h.attachBars.length
+      ? h.attachBars
+      : (h.attachBar ? [h.attachBar] : []);
+    if (!bars.length) return;
+    const atts = h.draft.attachments;
+    const empty = !atts.length;
+    bars.forEach((bar) => {
+      bar.innerHTML = '';
+      if (empty) {
+        bar.style.display = 'none';
+        return;
       }
-      const x = _el('button', 'attach-chip-x', '×');
-      x.type = 'button';
-      x.onclick = (ev) => {
-        ev.stopPropagation();
-        h.draft.attachments.splice(idx, 1);
-        this._renderAttachBar();
-        if (typeof h.onAttachmentsChange === 'function') {
-          h.onAttachmentsChange(h.draft.attachments.slice());
+      bar.style.display = '';
+      atts.forEach((att, idx) => {
+        const chip = _el('div', 'attach-chip');
+        const src = att.dataUrl || att.url || '';
+        const type = String(att.type || '').toLowerCase();
+        if (type.indexOf('image/') === 0 || att.dataUrl) {
+          const im = document.createElement('img');
+          im.src = src;
+          im.alt = att.name || '附件';
+          chip.appendChild(im);
+        } else {
+          chip.appendChild(_el('span', 'attach-file', '📄 ' + (att.name || '附件')));
         }
-      };
-      chip.appendChild(x);
-      bar.appendChild(chip);
+        const x = _el('button', 'attach-chip-x', '×');
+        x.type = 'button';
+        x.onclick = (ev) => {
+          ev.stopPropagation();
+          h.draft.attachments.splice(idx, 1);
+          this._renderAttachBar();
+          if (typeof h.onAttachmentsChange === 'function') {
+            h.onAttachmentsChange(h.draft.attachments.slice());
+          }
+        };
+        chip.appendChild(x);
+        bar.appendChild(chip);
+      });
     });
   }
 

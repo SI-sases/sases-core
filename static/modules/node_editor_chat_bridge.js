@@ -18,6 +18,8 @@
     host: null,
     origChatAdd: null,
     origLoadChat: null,
+    origRenderQuote: null,
+    origRenderAttachBar: null,
     loading: null,
   };
 
@@ -37,6 +39,37 @@
     return null;
   }
 
+  function getChatAttachments() {
+    try {
+      if (typeof chatAttachments !== 'undefined') return chatAttachments;
+    } catch (e) {}
+    return [];
+  }
+
+  function setChatRefs(refs) {
+    try {
+      if (typeof chatRefs !== 'undefined') chatRefs = Array.isArray(refs) ? refs.slice() : [];
+    } catch (e) {}
+  }
+
+  function setChatAttachments(atts) {
+    try {
+      if (typeof chatAttachments !== 'undefined') chatAttachments = Array.isArray(atts) ? atts.slice() : [];
+    } catch (e) {}
+  }
+
+  function setQuoteBarsVisibility(refs) {
+    var ids = ['quoteBar', 'chatQuoteBar'];
+    ids.forEach(function (id) {
+      var bar = document.getElementById(id);
+      if (!bar) return;
+      var empty = !refs || !refs.length;
+      bar.hidden = empty;
+      if (empty) bar.classList.remove('show');
+      else bar.classList.add('show');
+    });
+  }
+
   function getChatUnread() {
     try {
       if (typeof chatUnread !== 'undefined') return chatUnread;
@@ -52,7 +85,7 @@
 
   function renderQuoteIfAny() {
     try {
-      if (typeof renderQuote === 'function') renderQuote();
+      if (typeof window.renderQuote === 'function') window.renderQuote();
     } catch (e) {}
   }
 
@@ -169,18 +202,41 @@
     return p;
   }
 
+  function bridgedRenderQuote() {
+    if (!hostReady()) {
+      return state.origRenderQuote ? state.origRenderQuote.apply(this, arguments) : undefined;
+    }
+    var refs = getChatRefs() || [];
+    state.view.setDraftReferences(refs);
+    setQuoteBarsVisibility(refs);
+  }
+
+  function bridgedRenderAttachBar() {
+    if (!hostReady()) {
+      return state.origRenderAttachBar ? state.origRenderAttachBar.apply(this, arguments) : undefined;
+    }
+    var atts = getChatAttachments() || [];
+    state.view.setDraftAttachments(atts);
+  }
+
   function installWrappers() {
     if (state.origChatAdd) return;
     if (typeof window.chatAdd !== 'function' || typeof window.loadChat !== 'function') return;
     state.origChatAdd = window.chatAdd;
     state.origLoadChat = window.loadChat;
+    state.origRenderQuote = typeof window.renderQuote === 'function' ? window.renderQuote : null;
+    state.origRenderAttachBar = typeof window.renderAttachBar === 'function' ? window.renderAttachBar : null;
     window.chatAdd = bridgedChatAdd;
     window.loadChat = bridgedLoadChat;
+    if (state.origRenderQuote) window.renderQuote = bridgedRenderQuote;
+    if (state.origRenderAttachBar) window.renderAttachBar = bridgedRenderAttachBar;
   }
 
   function uninstallWrappers() {
     if (state.origChatAdd) window.chatAdd = state.origChatAdd;
     if (state.origLoadChat) window.loadChat = state.origLoadChat;
+    if (state.origRenderQuote) window.renderQuote = state.origRenderQuote;
+    if (state.origRenderAttachBar) window.renderAttachBar = state.origRenderAttachBar;
   }
 
   function init() {
@@ -196,11 +252,27 @@
       .then(function (mod) {
         var ChatView = mod && (mod.ChatView || (mod.default && mod.default.ChatView));
         if (typeof ChatView !== 'function') return false;
+        if (!document.getElementById('sases-node-chatbridge-style')) {
+          var style = document.createElement('style');
+          style.id = 'sases-node-chatbridge-style';
+          style.textContent = '.quote-bar .quote-bar-clear{background:transparent;border:0;color:#8fa3c8;cursor:pointer;font-size:11px;flex:0 0 auto}';
+          document.head.appendChild(style);
+        }
         var view = new ChatView(document);
+        var quoteBars = [document.getElementById('quoteBar'), document.getElementById('chatQuoteBar')].filter(Boolean);
+        var attachBars = [document.getElementById('attachBar')].filter(Boolean);
         var host = view.mountHost({
           container: container,
           scrollEl: container,
           capabilities: { streaming: false, attachments: true, references: true, retry: false },
+          quoteBars: quoteBars,
+          attachBars: attachBars,
+          onReferencesChange: function (refs) {
+            setChatRefs(refs);
+          },
+          onAttachmentsChange: function (atts) {
+            setChatAttachments(atts);
+          },
           onQuoteClick: function (ref) {
             // display-only: quote click handled per-row via onQuote
             if (typeof window.SASESNodeEditorQuoteJump === 'function') {
