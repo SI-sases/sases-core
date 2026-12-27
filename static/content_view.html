@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内容消费</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8ecf4;
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #cv-root { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #cv-stage { flex: 1; display: flex; align-items: center; justify-content: center;
+    background: #000; overflow: hidden; }
+  #cv-stage video, #cv-stage img { max-width: 100%; max-height: 100%; outline: none; }
+  #cv-stage audio { width: min(720px, 80vw); }
+  #cv-stage canvas { max-width: 100%; max-height: 100%; background: #080d18; border: 1px solid #1e2634; border-radius: 8px; touch-action: none; }
+  #cv-stage .cv-fallback { max-width: 520px; text-align: center; line-height: 1.7; padding: 20px; }
+  #cv-stage pre.cv-text { width: min(1000px, 94vw); max-height: 88vh; overflow: auto; margin: 0;
+    padding: 18px; background: #0d121b; border: 1px solid #243042; border-radius: 10px;
+    color: #dce6f6; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-word; box-sizing: border-box; }
+  #cv-stage iframe.cv-pdf { width: min(1100px, 94vw); height: 88vh; border: 1px solid #243042;
+    border-radius: 10px; background: #fff; }
+  .cv-vcd-wrap { max-width: min(1200px, 96vw); max-height: 88vh; overflow: auto;
+    background: #080d18; border: 1px solid #1e2634; border-radius: 8px; }
+  .cv-vcd-hint { position: sticky; left: 0; top: 0; z-index: 2; padding: 7px 10px;
+    color: #8fa3c8; font-size: 11px; background: #0d1420; border-bottom: 1px solid #1e2634; }
+  #cv-stage #cv-vcd { display: block; max-width: none; max-height: none; border: 0;
+    border-radius: 0; background: #080d18; }
+  #cv-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: rgba(16, 20, 28, .96); border-top: 1px solid #1e2634; }
+  #cv-title { font-size: 15px; font-weight: 600; flex: 1; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  #cv-meta { font-size: 12px; color: #8b97ab; }
+  .cv-btn { background: #1b2432; color: #dbe4f2; border: 1px solid #2a3648;
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .cv-btn:hover { background: #243043; }
+  #cv-empty { color: #8b97ab; font-size: 14px; padding: 24px; text-align: center; }
+  #cv-thumbs { display: flex; gap: 8px; padding: 8px 16px; background: #10141c;
+    border-top: 1px solid #1e2634; overflow-x: auto; }
+  #cv-thumbs:empty { display: none; }
+  .cv-thumb { border: 1px solid #2a3648; border-radius: 6px; padding: 4px 10px;
+    font-size: 12px; color: #b9c6d8; background: #161d29; cursor: pointer; }
+  .cv-thumb.active { border-color: #4c8dff; color: #fff; }
+</style>
+</head>
+<body>
+<div id="cv-root">
+  <div id="cv-stage"><div id="cv-empty">正在加载内容…</div></div>
+  <div id="cv-thumbs"></div>
+  <div id="cv-bar">
+    <div id="cv-title">内容消费</div>
+    <div id="cv-meta"></div>
+    <button class="cv-btn" id="cv-bundle" type="button" hidden>打包下载</button>
+    <button class="cv-btn" id="cv-download" type="button">下载</button>
+    <button class="cv-btn" id="cv-share" type="button">分享</button>
+    <button class="cv-btn" id="cv-close" type="button">关闭</button>
+  </div>
+</div>
+<script type="module">
+import { api } from './modules/api.js?v=20261223p5';
+import { shareSystem } from './modules/system_share.js?v=20261223p5';
+
+const params = new URLSearchParams(location.search);
+const nodeUid = params.get('node_uid') || '';
+const stage = document.getElementById('cv-stage');
+const thumbs = document.getElementById('cv-thumbs');
+const titleEl = document.getElementById('cv-title');
+const metaEl = document.getElementById('cv-meta');
+const downloadBtn = document.getElementById('cv-download');
+const bundleBtn = document.getElementById('cv-bundle');
+let currentItem = null;
+let currentItems = [];
+let modelState = { yaw: -0.6, pitch: 0.45, zoom: 1, verts: [], tris: [] };
+let shareUrlCache = '';
+// Prefetch the server-issued URL so a later share click can keep the user gesture.
+if (nodeUid) {
+  api.createContentShare(nodeUid).then(function (r) {
+    shareUrlCache = String((r && r.share_url) || '').trim();
+  }).catch(function () {});
+}
+
+function fmtSize(n) {
+  const v = Number(n || 0);
+  if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';
+  if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+  return v + ' B';
+}
+
+function parseStl(buf) {
+  const text = new TextDecoder().decode(buf.slice(0, 200));
+  if (text.trim().startsWith('solid')) {
+    const s = new TextDecoder().decode(buf);
+    const nums = [];
+    const re = /vertex\s+([-0-9.eE]+)\s+([-0-9.eE]+)\s+([-0-9.eE]+)/g;
+    let m;
+    while ((m = re.exec(s))) nums.push([+m[1], +m[2], +m[3]]);
+    const verts = [], tris = [];
+    nums.forEach(function (v) { verts.push(v); });
+    for (let i = 0; i < verts.length; i += 3) tris.push([i, i + 1, i + 2]);
+    return { verts: verts, tris: tris };
+  }
+  const dv = new DataView(buf);
+  const n = dv.getUint32(80, true);
+  const verts = [], tris = [];
+  let off = 84;
+  for (let i = 0; i < n; i++) {
+    off += 12;
+    const base = verts.length;
+    for (let k = 0; k < 3; k++) {
+      verts.push([dv.getFloat32(off, true), dv.getFloat32(off + 4, true), dv.getFloat32(off + 8, true)]);
+      off += 12;
+    }
+    tris.push([base, base + 1, base + 2]);
+    off += 2;
+  }
+  return { verts: verts, tris: tris };
+}
+
+function parseObj(text) {
+  const verts = [], tris = [];
+  const lines = String(text || '').split(/\r?\n/);
+  for (const line of lines) {
+    const p = line.trim().split(/\s+/);
+    if (!p.length) continue;
+    if (p[0] === 'v' && p.length >= 4) {
+      verts.push([+p[1], +p[2], +p[3]]);
+    } else if (p[0] === 'f' && p.length >= 4) {
+      const idx = [];
+      for (let i = 1; i < p.length; i++) {
+        const raw = parseInt(String(p[i]).split('/')[0], 10);
+        if (!Number.isFinite(raw)) continue;
+        idx.push(raw < 0 ? verts.length + raw : raw - 1);
+      }
+      for (let i = 1; i + 1 < idx.length; i++) {
+        tris.push([idx[0], idx[i], idx[i + 1]]);
+      }
+    }
+  }
+  return { verts: verts, tris: tris };
+}
+
+function drawModel(canvas) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const vs = modelState.verts;
+  if (!vs.length) return;
+  const cx = vs.reduce(function (a, v) { return a + v[0]; }, 0) / vs.length;
+  const cy = vs.reduce(function (a, v) { return a + v[1]; }, 0) / vs.length;
+  const cz = vs.reduce(function (a, v) { return a + v[2]; }, 0) / vs.length;
+  const cosY = Math.cos(modelState.yaw), sinY = Math.sin(modelState.yaw);
+  const cosP = Math.cos(modelState.pitch), sinP = Math.sin(modelState.pitch);
+  const pts = vs.map(function (v) {
+    let x = v[0] - cx, y = v[1] - cy, z = v[2] - cz;
+    let x1 = x * cosY - z * sinY, z1 = x * sinY + z * cosY;
+    let y1 = y * cosP - z1 * sinP, z2 = y * sinP + z1 * cosP;
+    return [x1, y1, z2];
+  });
+  const max = Math.max.apply(null, pts.map(function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[1])); }).concat([1]));
+  const s = Math.min(canvas.width, canvas.height) / (max * 2.5) * modelState.zoom;
+  ctx.strokeStyle = '#4da3ff';
+  ctx.lineWidth = 1;
+  modelState.tris.forEach(function (tr) {
+    const a = pts[tr[0]], b = pts[tr[1]], d = pts[tr[2]];
+    if (!a || !b || !d) return;
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 2 + a[0] * s, canvas.height / 2 - a[1] * s);
+    ctx.lineTo(canvas.width / 2 + b[0] * s, canvas.height / 2 - b[1] * s);
+    ctx.lineTo(canvas.width / 2 + d[0] * s, canvas.height / 2 - d[1] * s);
+    ctx.closePath();
+    ctx.stroke();
+  });
+}
+
+function bindModelView(canvas) {
+  let drag = null;
+  canvas.addEventListener('pointerdown', function (ev) {
+    ev.preventDefault();
+    drag = { x: ev.clientX, y: ev.clientY, yaw: modelState.yaw, pitch: modelState.pitch };
+    canvas.setPointerCapture(ev.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!drag) return;
+    modelState.yaw = drag.yaw + (ev.clientX - drag.x) * 0.01;
+    modelState.pitch = Math.max(-1.4, Math.min(1.4, drag.pitch + (ev.clientY - drag.y) * 0.01));
+    drawModel(canvas);
+  });
+  canvas.addEventListener('pointerup', function () { drag = null; });
+  canvas.addEventListener('pointercancel', function () { drag = null; });
+  canvas.addEventListener('wheel', function (ev) {
+    ev.preventDefault();
+    modelState.zoom = Math.max(0.3, Math.min(5, modelState.zoom * (ev.deltaY < 0 ? 1.1 : 0.9)));
+    drawModel(canvas);
+  }, { passive: false });
+}
+
+async function renderModelItem(item) {
+  const canvas = document.createElement('canvas');
+  canvas.id = 'cv-model';
+  canvas.width = 900;
+  canvas.height = 600;
+  stage.appendChild(canvas);
+  try {
+    const response = await fetch(item.url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const buf = await response.arrayBuffer();
+    const parsed = /\.obj$/i.test(String(item.name || ''))
+      ? parseObj(new TextDecoder().decode(buf)) : parseStl(buf);
+    if (!parsed.verts.length) throw new Error('模型为空或格式无法解析');
+    modelState = { yaw: -0.6, pitch: 0.45, zoom: 1, verts: parsed.verts, tris: parsed.tris };
+    bindModelView(canvas);
+    drawModel(canvas);
+  } catch (e) {
+    stage.innerHTML = '<div class="cv-fallback">3D 模型预览失败：' + String(e && e.message || e) + '<br>可以使用下方“下载”保存原始文件。</div>';
+  }
+}
+
+function downloadCurrent() {
+  if (!currentItem || !currentItem.url) return;
+  const a = document.createElement('a');
+  a.href = currentItem.url;
+  a.download = currentItem.name || 'download';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function downloadBundle() {
+  try {
+    const token = (localStorage.getItem('sases_token') || sessionStorage.getItem('sases_token') || '');
+    const r = await fetch('/node-workspace/content/' + encodeURIComponent(nodeUid) + '/bundle', {
+      headers: token ? { Authorization: 'Bearer ' + token } : {}
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = 'sases-content.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+  } catch (e) {
+    alert('打包下载失败：' + String(e && e.message || e));
+  }
+}
+
+function viewerFor(item) {
+  const name = String(item.name || '').toLowerCase();
+  if (name.endsWith('.vcd')) return 'vcd';
+  if (item.viewer) return item.viewer;
+  if (['video', 'image', 'audio', 'model'].indexOf(item.kind) >= 0) return item.kind;
+  if (name.endsWith('.pdf')) return 'pdf';
+  if (/\.(txt|md|json|ya?ml|py|js|jsx|ts|tsx|html?|css|xml|csv)$/.test(name)) return 'text';
+  return 'download';
+}
+
+function parseVcd(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const scopes = [];
+  const vars = [];
+  let timescale = '1ps';
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    if (line.startsWith('$scope')) {
+      const m = line.match(/^\$scope\s+\S+\s+(\S+)/);
+      if (m) scopes.push(m[1]);
+      continue;
+    }
+    if (line.startsWith('$upscope')) { scopes.pop(); continue; }
+    if (line.startsWith('$timescale')) {
+      const m = line.match(/\$timescale\s+(\d+)\s*(\S+)/);
+      if (m) timescale = m[1] + m[2];
+      else if (lines[i + 1]) timescale = lines[i + 1].trim().replace(/\s+\$end$/, '');
+      continue;
+    }
+    if (line.startsWith('$var')) {
+      const m = line.match(/^\$var\s+\S+\s+(\d+)\s+(\S+)\s+(\S+)/);
+      if (!m) continue;
+      const ref = m[3].replace(/^\\/, '');
+      vars.push({ width: parseInt(m[1], 10) || 1, id: m[2], type: 'wire',
+        name: (scopes.length ? scopes.join('.') + '.' : '') + ref });
+      continue;
+    }
+    if (line.startsWith('$enddefinitions')) { i++; break; }
+  }
+  const changes = new Map();
+  let time = 0;
+  for (; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line || line.startsWith('$')) continue;
+    if (line[0] === '#') { time = Number(line.slice(1)) || time; continue; }
+    let id = '';
+    let val = '';
+    if (line[0] === 'b' || line[0] === 'B') {
+      const m = line.match(/^[bB]([01xXzZ]+)\s+(\S+)/);
+      if (!m) continue;
+      val = m[1].toLowerCase();
+      id = m[2];
+    } else if (line[0] === 'r' || line[0] === 'R') {
+      const m = line.match(/^[rR]([^\s]+)\s+(\S+)/);
+      if (!m) continue;
+      val = m[1];
+      id = m[2];
+    } else {
+      const m = line.match(/^([01xXzZ])(\S+)/);
+      if (!m) continue;
+      val = m[1].toLowerCase();
+      id = m[2];
+    }
+    if (!changes.has(id)) changes.set(id, []);
+    const arr = changes.get(id);
+    if (arr.length < 5000) arr.push({ t: time, val });
+  }
+  const signals = vars.map(function (v) {
+    let arr = (changes.get(v.id) || []).slice();
+    if (!arr.length) arr = [{ t: 0, val: v.width > 1 ? 'x'.repeat(v.width) : 'x' }];
+    arr.sort(function (a, b) { return a.t - b.t; });
+    return { name: v.name, width: v.width, changes: arr };
+  });
+  const maxTime = Math.max(1, signals.reduce(function (mx, s) {
+    return Math.max(mx, s.changes.reduce(function (a, c) { return Math.max(a, c.t); }, 0));
+  }, 0));
+  return { signals: signals, maxTime: maxTime, timescale: timescale };
+}
+
+function vcdHex(bits, width) {
+  if (/[xz]/i.test(bits)) return bits;
+  const n = parseInt(bits, 2);
+  if (!isFinite(n)) return bits;
+  const digits = Math.max(1, Math.ceil((width || 1) / 4));
+  return n.toString(16).toUpperCase().padStart(digits, '0');
+}
+
+function vcdSegments(sig, maxTime) {
+  const out = [];
+  const arr = sig.changes;
+  let prev = null;
+  for (let i = 0; i < arr.length; i++) {
+    const start = arr[i].t;
+    if (start > 0 && prev === null) out.push({ t0: 0, t1: Math.min(start, maxTime), val: 'x' });
+    const end = Math.min(i + 1 < arr.length ? arr[i + 1].t : maxTime, maxTime);
+    if (end > start || (arr.length === 1 && start === 0)) {
+      out.push({ t0: start, t1: end, val: arr[i].val });
+    }
+    prev = arr[i].val;
+  }
+  return out;
+}
+
+function drawVcd(canvas, parsed) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const labelW = 190;
+  const plotW = 950;
+  const top = 56;
+  const rowH = 32;
+  const bottom = 18;
+  const width = labelW + plotW + 40;
+  const height = top + parsed.signals.length * rowH + bottom;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const palette = ['#4da3ff', '#34c759', '#ffd60a', '#bf5af2', '#5ac8fa', '#ff9f0a', '#ff6b6b', '#c7c7cc'];
+  ctx.fillStyle = '#080d18';
+  ctx.fillRect(0, 0, width, height);
+  ctx.font = '11px ui-monospace, Consolas, monospace';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#8fa3c8';
+  ctx.fillText('VCD · ' + parsed.signals.length + ' signals · 0..' + parsed.maxTime + ' ' + parsed.timescale, labelW, 18);
+  const plot = function (t) { return labelW + (t / parsed.maxTime) * plotW; };
+  ctx.strokeStyle = '#1b2638';
+  ctx.lineWidth = 1;
+  for (let k = 0; k <= 10; k++) {
+    const x = labelW + (k / 10) * plotW;
+    ctx.beginPath(); ctx.moveTo(x, top - 8); ctx.lineTo(x, top + parsed.signals.length * rowH); ctx.stroke();
+    ctx.fillStyle = '#64748b';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(Math.round(parsed.maxTime * k / 10)), x, top - 18);
+  }
+  ctx.textAlign = 'left';
+  parsed.signals.forEach(function (sig, idx) {
+    const y0 = top + idx * rowH;
+    if (idx % 2) { ctx.fillStyle = '#0b111d'; ctx.fillRect(0, y0, width, rowH); }
+    const color = palette[idx % palette.length];
+    ctx.fillStyle = '#dbe4f2';
+    ctx.fillText(sig.name, 10, y0 + rowH / 2);
+    ctx.fillStyle = '#5a6b84';
+    ctx.fillText(sig.width + 'b', labelW - 40, y0 + rowH / 2);
+    const hi = y0 + 9;
+    const lo = y0 + rowH - 9;
+    const mid = (hi + lo) / 2;
+    const segs = vcdSegments(sig, parsed.maxTime);
+    let lastY = null;
+    segs.forEach(function (seg) {
+      const x1 = plot(seg.t0);
+      const x2 = plot(seg.t1);
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      if (sig.width <= 1) {
+        const isHigh = seg.val === '1';
+        const isLow = seg.val === '0';
+        const y = isHigh ? hi : (isLow ? lo : mid);
+        if (lastY !== null && lastY !== y) {
+          ctx.moveTo(x1, lastY); ctx.lineTo(x1, y); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+        lastY = y;
+      } else {
+        const topY = mid - 8;
+        const botY = mid + 8;
+        ctx.beginPath();
+        ctx.moveTo(x1, mid); ctx.lineTo(x1 + 4, topY); ctx.lineTo(x2 - 4, topY);
+        ctx.lineTo(x2, mid); ctx.lineTo(x2 - 4, botY); ctx.lineTo(x1 + 4, botY);
+        ctx.closePath();
+        ctx.fillStyle = color + '22';
+        ctx.fill();
+        ctx.stroke();
+        if (x2 - x1 > 26) {
+          ctx.fillStyle = color;
+          ctx.textAlign = 'center';
+          ctx.fillText(vcdHex(seg.val, sig.width), (x1 + x2) / 2, mid);
+          ctx.textAlign = 'left';
+        }
+      }
+    });
+  });
+}
+
+async function renderVcdViewer(item) {
+  const r = await fetch(item.url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const parsed = parseVcd(await r.text());
+  if (!parsed.signals.length) throw new Error('VCD 中没有可显示的信号');
+  const wrap = document.createElement('div');
+  wrap.className = 'cv-vcd-wrap';
+  const hint = document.createElement('div');
+  hint.className = 'cv-vcd-hint';
+  hint.textContent = '波形预览 · ' + parsed.signals.length + ' 个信号 · 时间范围 0..' + parsed.maxTime + ' ' + parsed.timescale;
+  wrap.appendChild(hint);
+  const canvas = document.createElement('canvas');
+  canvas.id = 'cv-vcd';
+  wrap.appendChild(canvas);
+  stage.appendChild(wrap);
+  drawVcd(canvas, parsed);
+}
+
+async function renderTextViewer(item) {
+  const r = await fetch(item.url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const text = await r.text();
+  const pre = document.createElement('pre');
+  pre.className = 'cv-text';
+  pre.textContent = text.length > 500000 ? text.slice(0, 500000) + '\n\n[内容过长，已截断]' : text;
+  stage.appendChild(pre);
+}
+
+function renderPdfViewer(item) {
+  const frame = document.createElement('iframe');
+  frame.className = 'cv-pdf';
+  frame.src = item.url;
+  frame.title = item.name || 'PDF';
+  stage.appendChild(frame);
+}
+
+function renderDownloadViewer(item) {
+  stage.innerHTML = '<div class="cv-fallback">暂不支持在线预览该类型。<br>可以使用下方“下载”保存文件。</div>';
+}
+
+const VIEWERS = {
+  video: function (item) {
+    const v = document.createElement('video');
+    v.src = item.url; v.controls = true; v.autoplay = true; v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    stage.appendChild(v);
+  },
+  image: function (item) {
+    const img = document.createElement('img');
+    img.src = item.url; img.alt = item.name || '';
+    stage.appendChild(img);
+  },
+  audio: function (item) {
+    const a = document.createElement('audio');
+    a.src = item.url; a.controls = true; a.autoplay = true;
+    stage.appendChild(a);
+  },
+  model: async function (item) {
+    if (/\.(stl|obj)$/i.test(String(item.name || ''))) {
+      await renderModelItem(item);
+    } else {
+      stage.innerHTML = '<div class="cv-fallback">当前内容页支持 STL / OBJ 交互预览。<br>该 3D 文件可以使用下方“下载”保存。</div>';
+    }
+  },
+  text: renderTextViewer,
+  pdf: renderPdfViewer,
+  vcd: renderVcdViewer,
+  download: renderDownloadViewer,
+};
+
+async function renderItem(item) {
+  stage.innerHTML = '';
+  currentItem = item || null;
+  downloadBtn.disabled = !(item && item.url);
+  if (!item) {
+    stage.innerHTML = '<div id="cv-empty">该节点暂无可消费的内容</div>';
+    return;
+  }
+  const viewer = viewerFor(item);
+  const fn = VIEWERS[viewer] || VIEWERS.download;
+  try {
+    await fn(item);
+  } catch (e) {
+    stage.innerHTML = '<div class="cv-fallback">预览失败：' + String(e && e.message || e) + '<br>可以使用下方“下载”保存文件。</div>';
+  }
+  metaEl.textContent = (item.kind || '') + ' · ' + fmtSize(item.size);
+}
+
+function renderThumbs(items, activeId) {
+  thumbs.innerHTML = '';
+  if (!items || items.length < 2) return;
+  items.forEach(function (it) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cv-thumb' + (it.id === activeId ? ' active' : '');
+    b.textContent = it.name || it.id;
+    b.onclick = function () { renderItem(it); renderThumbs(items, it.id); };
+    thumbs.appendChild(b);
+  });
+}
+
+async function boot() {
+  if (!nodeUid) {
+    stage.innerHTML = '<div id="cv-empty">缺少 node_uid</div>';
+    return;
+  }
+  try {
+    const d = await api.getNodeContent(nodeUid);
+    const m = d.manifest || {};
+    titleEl.textContent = m.title || nodeUid;
+    const content = d.content || {};
+    const items = content.items || [];
+    const primary = items.find(function (it) { return it.id === content.primary; }) || items[0];
+    currentItems = items;
+    bundleBtn.hidden = items.length < 2;
+    await renderItem(primary);
+    renderThumbs(items, primary && primary.id);
+  } catch (e) {
+    stage.innerHTML = '<div id="cv-empty">内容加载失败：' + String(e && e.message || e) + '</div>';
+  }
+}
+
+downloadBtn.onclick = downloadCurrent;
+bundleBtn.onclick = downloadBundle;
+
+document.getElementById('cv-share').onclick = async function () {
+  try {
+    let url = String(shareUrlCache || '');
+    if (!url) {
+      const res = await api.createContentShare(nodeUid);
+      url = String((res && res.share_url) || '').trim();
+    }
+    if (!url) throw new Error('服务器未返回分享链接');
+    const mode = await shareSystem({ title: titleEl.textContent || 'SASES', url });
+    if (mode === 'clipboard') alert('已复制分享链接：' + url);
+    else if (mode === 'failed') alert('分享失败：当前环境不支持系统分享或剪贴板');
+  } catch (e) {
+    alert('分享失败：' + String(e && e.message || e));
+  }
+};
+
+document.getElementById('cv-close').onclick = function () {
+  if (window.opener) window.close();
+  else history.back();
+};
+boot();
+</script>
+</body>
+</html>

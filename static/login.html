@@ -1,0 +1,177 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>SASES Login</title><link rel="stylesheet" href="/static/css/variables.css?v=82"><link rel="stylesheet" href="/static/css/base.css?v=82"><link rel="stylesheet" href="/static/css/login.css?v=83"><link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#007aff">
+<link rel="icon" type="image/png" href="/static/icon-192.png"><style>
+#form-register .login-input,#form-reset .login-input{background:#eef6ff;border:1px solid #9cc3ff;border-radius:8px;color:#111;padding:9px 12px;box-sizing:border-box}
+#form-register .login-btn,#form-reset .login-btn{background:#2563eb;color:#fff;border:0;border-radius:8px;width:100%;padding:10px 0;cursor:pointer}
+#form-register .login-links a,#form-reset .login-links a{color:#2563eb}
+</style></head><body class="login-page"><section id="view-login" class="login-view" >
+      <div class="login-container">
+        <div class="login-box">
+          <div class="lang-switch">
+            <button class="lang-btn active" data-lang="zh">中文</button>
+            <span class="lang-divider">|</span>
+            <button class="lang-btn" data-lang="en">English</button>
+          </div>
+<div id="form-login" class="login-form active">
+            <h2 class="login-title" id="login-title">SASES</h2>
+            <p class="login-subtitle" id="login-subtitle">登录你的账号 / Sign in to your account</p>
+            <input type="text" id="login-username" class="login-input" placeholder="用户名 / Username" autocomplete="username">
+            <input type="password" id="login-password" class="login-input" placeholder="密码 / Password" autocomplete="current-password">
+            <button id="login-btn" class="login-btn">登录 / Login</button>
+            <div class="agreement-row" style="justify-content:space-between"><label style="font-size:13px;color:#666"><input type="checkbox" id="remember-login" checked> 保持登录</label></div>
+            <div class="agreement-row">
+              <input type="checkbox" id="agree-checkbox">
+              <label for="agree-checkbox" class="agreement-text" id="agreement-text">我已阅读并同意 <a href="#" id="user-agreement-link">用户协议</a> 和 <a href="#" id="privacy-policy-link">隐私政策</a></label>
+            </div>
+            <div class="login-links">
+              <a href="#" id="go-register">注册新账号 / Sign Up</a>
+              <span class="link-divider">·</span>
+              <a href="#" id="forgot-password">找回密码 / Forgot Password</a>
+            </div>
+          </div>
+          <div id="form-register" class="login-form">
+            <h2 class="login-title">SASES</h2>
+            <p class="login-subtitle">创建新账号 / Create Account</p>
+            <input type="text" id="reg-username" class="login-input" placeholder="用户名 / Username（3-20位，字母/数字/下划线 / 3-20 chars, letters/digits/underscore）">
+            <input type="password" id="reg-password" class="login-input" placeholder="密码 / Password（8-32位，必须含字母和数字 / 8-32 chars, must contain letters and digits）">
+            <input type="password" id="reg-password2" class="login-input" placeholder="确认密码 / Confirm Password">
+            <input type="email" id="reg-email" class="login-input" placeholder="邮箱（选填） / Email (optional)">
+            <button id="reg-submit" class="login-btn">注册 / Sign Up</button>
+            <div class="login-links">
+              <a href="#" id="reg-back">← 返回登录 / Back to Login</a>
+            </div>
+          </div>
+          <div id="form-reset" class="login-form">
+            <h2 class="login-title">SASES</h2>
+            <p class="login-subtitle">重置密码 / Reset Password</p>
+            <input type="text" id="reset-username" class="login-input" placeholder="用户名 / Username">
+            <input type="email" id="reset-email" class="login-input" placeholder="注册邮箱 / Registered Email">
+            <input type="password" id="reset-password" class="login-input" placeholder="新密码（8-32位） / New Password (8-32 chars)">
+            <button id="reset-submit" class="login-btn">重置密码 / Reset Password</button>
+            <div class="login-links">
+              <a href="#" id="reset-back">← 返回登录 / Back to Login</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+<script>
+(function(){
+  var btn=document.getElementById('login-btn');
+  var u=document.getElementById('login-username');
+  var p=document.getElementById('login-password');
+  var agree=document.getElementById('agree-checkbox');
+  var remember=document.getElementById('remember-login');
+  var status=document.createElement('div'); status.style.cssText='color:#ff9500;text-align:center;margin-top:8px;font-size:13px';
+  btn.parentNode.insertBefore(status,btn.nextSibling);
+  btn.addEventListener('click',async function(){
+    if(agree && !agree.checked){status.textContent='请先同意用户协议';return;}
+    status.textContent='登录中...';
+    try{
+      var r=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u.value.trim(),password:p.value})});
+      var d=await r.json();
+      if(!r.ok){status.textContent=d.error||d.message||'登录失败';return;}
+      var store=(remember && remember.checked)?localStorage:sessionStorage;
+      store.setItem('sases_token',d.access_token);
+      store.setItem('sases_username',d.username||u.value.trim());
+      store.setItem('sases_user_id',d.user_id||'');
+      store.setItem('sases_sas_id',d.sases_id||'');
+      if(store===sessionStorage){localStorage.removeItem('sases_token');localStorage.removeItem('sases_username');localStorage.removeItem('sases_user_id');localStorage.removeItem('sases_sas_id');}
+      var mobile=/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||window.innerWidth<900;
+      location.href = '/static/app.html';
+    }catch(e){status.textContent='网络错误: '+e.message;}
+  });
+})();
+</script>
+<script>if(!window.Capacitor && "serviceWorker" in navigator){navigator.serviceWorker.register("/static/service-worker.js",{scope:"/static/",updateViaCache:"none"}).catch(function(e){console.error("[sw]",e)});}</script>
+<div id="install-wrap" style="display:none;text-align:center;margin:12px;"><button id="install-btn" style="background:#2563eb;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;">安装到桌面</button></div>
+<script>
+let __deferredInstall=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();__deferredInstall=e;var w=document.getElementById('install-wrap');if(w)w.style.display='block';});
+var __ib=document.getElementById('install-btn');if(__ib)__ib.onclick=async function(){if(!__deferredInstall)return;__deferredInstall.prompt();await __deferredInstall.userChoice;__deferredInstall=null;document.getElementById('install-wrap').style.display='none';};
+</script>
+<script>
+(function(){
+  function show(name){
+    document.querySelectorAll('.login-form').forEach(function(el){el.classList.remove('active');});
+    var target=document.getElementById('form-'+name);
+    if(target)target.classList.add('active');
+  }
+  var goRegister=document.getElementById('go-register');
+  if(goRegister)goRegister.addEventListener('click',function(e){e.preventDefault();show('register');});
+  var goForgot=document.getElementById('forgot-password');
+  if(goForgot)goForgot.addEventListener('click',function(e){e.preventDefault();show('reset');});
+  var regBack=document.getElementById('reg-back');
+  if(regBack)regBack.addEventListener('click',function(e){e.preventDefault();show('login');});
+  var resetBack=document.getElementById('reset-back');
+  if(resetBack)resetBack.addEventListener('click',function(e){e.preventDefault();show('login');});
+  var regSubmit=document.getElementById('reg-submit');
+  if(regSubmit)regSubmit.addEventListener('click',async function(){
+    var username=(document.getElementById('reg-username').value||'').trim();
+    var password=document.getElementById('reg-password').value||'';
+    var password2=document.getElementById('reg-password2').value||'';
+    var email=(document.getElementById('reg-email').value||'').trim();
+    if(!username||!password){alert('请输入用户名和密码');return;}
+    if(password!==password2){alert('两次密码不一致');return;}
+    try{
+      var r=await fetch('/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,password:password,email:email||null})});
+      var d=await r.json().catch(function(){return {};});
+      if(!r.ok){var err=d.error||d.message||(Array.isArray(d.detail)?(d.detail[0]&&d.detail[0].msg):d.detail)||'注册失败';alert(err);return;}
+      localStorage.setItem('sases_token',d.access_token);
+      localStorage.setItem('sases_username',d.username||username);
+      localStorage.setItem('sases_user_id',d.user_id||'');
+      localStorage.setItem('sases_sas_id',d.sases_id||'');
+      var mobile=/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||window.innerWidth<900;
+      location.href='/static/app.html';
+    }catch(e){alert('网络错误: '+e.message);}
+  });
+  var resetSubmit=document.getElementById('reset-submit');
+  if(resetSubmit)resetSubmit.addEventListener('click',async function(){
+    var username=(document.getElementById('reset-username').value||'').trim();
+    var email=(document.getElementById('reset-email').value||'').trim();
+    var newPassword=document.getElementById('reset-password').value||'';
+    if(!username||!email||!newPassword){alert('请填写全部字段');return;}
+    try{
+      var r=await fetch('/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,email:email,new_password:newPassword})});
+      var d=await r.json().catch(function(){return {};});
+      if(!r.ok){var err=d.error||d.message||(Array.isArray(d.detail)?(d.detail[0]&&d.detail[0].msg):d.detail)||'重置失败';alert(err);return;}
+      alert(d.message||'密码已重置');show('login');
+    }catch(e){alert('网络错误: '+e.message);}
+  });
+})();
+</script>
+<script>
+(function(){
+  var en={
+    loginSubtitle:'Sign in to your account',loginUser:'Username',loginPass:'Password',loginBtn:'Login',
+    goRegister:'Sign Up',forgot:'Forgot Password',remember:'Keep me signed in',
+    agree:'I have read and agree to <a href="#" id="user-agreement-link">User Agreement</a> and <a href="#" id="privacy-policy-link">Privacy Policy</a>',
+    regSubtitle:'Create Account',regUser:'Username (3-20 chars, letters/digits/underscore)',regPass:'Password (8-32 chars, letters and digits)',regPass2:'Confirm Password',regEmail:'Email (optional)',regSubmit:'Sign Up',regBack:'← Back to Login',
+    resetSubtitle:'Reset Password',resetUser:'Username',resetEmail:'Registered Email',resetPass:'New Password (8-32 chars)',resetSubmit:'Reset Password',resetBack:'← Back to Login'
+  };
+  var zh={
+    loginSubtitle:'登录你的账号',loginUser:'用户名',loginPass:'密码',loginBtn:'登录',
+    goRegister:'注册新账号',forgot:'找回密码',remember:'保持登录',
+    agree:'我已阅读并同意 <a href="#" id="user-agreement-link">用户协议</a> 和 <a href="#" id="privacy-policy-link">隐私政策</a>',
+    regSubtitle:'创建新账号',regUser:'用户名（3-20位，字母/数字/下划线）',regPass:'密码（8-32位，必须含字母和数字）',regPass2:'确认密码',regEmail:'邮箱（选填）',regSubmit:'注册',regBack:'← 返回登录',
+    resetSubtitle:'重置密码',resetUser:'用户名',resetEmail:'注册邮箱',resetPass:'新密码（8-32位）',resetSubmit:'重置密码',resetBack:'← 返回登录'
+  };
+  function setText(sel,val){var el=document.querySelector(sel);if(el)el.textContent=val;}
+  function setPlaceholder(sel,val){var el=document.querySelector(sel);if(el)el.placeholder=val;}
+  function apply(lang){
+    var d=lang==='en'?en:zh;
+    setText('#login-subtitle',d.loginSubtitle); setPlaceholder('#login-username',d.loginUser); setPlaceholder('#login-password',d.loginPass); setText('#login-btn',d.loginBtn);
+    setText('#go-register',d.goRegister); setText('#forgot-password',d.forgot);
+    var ag=document.getElementById('agreement-text'); if(ag)ag.innerHTML=d.agree;
+    var rem=document.querySelector('#remember-login'); if(rem&&rem.parentNode)rem.parentNode.childNodes.forEach(function(n){if(n.nodeType===3&&n.nodeValue.trim())n.nodeValue=d.remember;});
+    setText('#form-register .login-subtitle',d.regSubtitle); setPlaceholder('#reg-username',d.regUser); setPlaceholder('#reg-password',d.regPass); setPlaceholder('#reg-password2',d.regPass2); setPlaceholder('#reg-email',d.regEmail); setText('#reg-submit',d.regSubmit); setText('#reg-back',d.regBack);
+    setText('#form-reset .login-subtitle',d.resetSubtitle); setPlaceholder('#reset-username',d.resetUser); setPlaceholder('#reset-email',d.resetEmail); setPlaceholder('#reset-password',d.resetPass); setText('#reset-submit',d.resetSubmit); setText('#reset-back',d.resetBack);
+    document.querySelectorAll('.lang-btn').forEach(function(b){b.classList.toggle('active',b.dataset.lang===lang);});
+    try{localStorage.setItem('sases_login_lang',lang);}catch(e){}
+  }
+  document.querySelectorAll('.lang-btn').forEach(function(b){b.addEventListener('click',function(){apply(b.dataset.lang);});});
+  var saved='zh'; try{saved=localStorage.getItem('sases_login_lang')||'zh';}catch(e){}
+  if(saved==='en')apply('en');
+})();
+</script>
+</body></html>

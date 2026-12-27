@@ -1,0 +1,46 @@
+{
+  "id": "mobile_swipe",
+  "name": "手机滑动手势（P1）",
+  "description": "执行 Android dispatchGesture 滑动；需要手机上开启 P1 本机控制",
+  "version": "1.0.0",
+  "capabilities": [
+    "device_read"
+  ],
+  "permissions": [
+    "device_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "x1": {
+      "type": "int",
+      "required": true,
+      "desc": "start x"
+    },
+    "y1": {
+      "type": "int",
+      "required": true,
+      "desc": "start y"
+    },
+    "x2": {
+      "type": "int",
+      "required": true,
+      "desc": "end x"
+    },
+    "y2": {
+      "type": "int",
+      "required": true,
+      "desc": "end y"
+    },
+    "duration": {
+      "type": "int",
+      "default": 450,
+      "desc": "duration ms"
+    },
+    "timeout": {
+      "type": "number",
+      "default": 8.0,
+      "desc": "等待设备回报秒数"
+    }
+  }
+}

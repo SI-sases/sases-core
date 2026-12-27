@@ -1,0 +1,85 @@
+"""Unified NodeAsset table built from catalog and manifests."""
+from __future__ import annotations
+
+import json
+import time
+
+from core.db import db_cursor
+from core.services import node_catalog_service, node_workspace_service, node_asset_store, node_spec_service
+
+
+def ensure_schema() -> None:
+    with db_cursor(commit=True) as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS node_assets (
+                node_uid TEXT PRIMARY KEY,
+                owner_sases_id TEXT NOT NULL DEFAULT '',
+                scope TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '',
+                visibility TEXT NOT NULL DEFAULT 'private',
+                version INTEGER NOT NULL DEFAULT 1,
+                content_hash TEXT NOT NULL DEFAULT '',
+                signature TEXT NOT NULL DEFAULT '',
+                availability TEXT NOT NULL DEFAULT 'local',
+                published INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+
+def rebuild_assets(owner_sases_id: str) -> int:
+    """Add missing catalog entries to node_assets. Never delete or overwrite."""
+    ensure_schema()
+    node_catalog_service.FORCE_CATALOG = True
+    try:
+        catalog = node_catalog_service.list_nodes(owner_sases_id)
+    finally:
+        node_catalog_service.FORCE_CATALOG = False
+    added = 0
+    for n in catalog:
+        uid = n.get("node_uid")
+        if not uid or node_asset_store.get(uid):
+            continue
+        node_asset_store.upsert({"node_uid": uid, "owner_sases_id": n.get("owner_sases_id", ""), "scope": n.get("scope", ""),
+                                 "title": n.get("title", ""), "visibility": "private", "version": int(n.get("version") or 1),
+                                 "published": False, "node_type": n.get("node_type", ""),
+                                 "config_json": json.dumps(n.get("config") or {}, ensure_ascii=False),
+                                 "locked": bool(n.get("locked")), "editable": bool(n.get("editable")),
+                                 "derived_from": n.get("derived_from", "")})
+        added += 1
+    return added
+
+def list_assets(owner_sases_id: str) -> list[dict]:
+    # Empty asset stores need a full rebuild; otherwise sync new official nodes.
+    if node_asset_store.count() == 0:
+        rebuild_assets(owner_sases_id)
+    else:
+        node_catalog_service.ensure_schema()
+    assets = node_asset_store.list_for(owner_sases_id)
+    for asset in assets:
+        uid = str(asset.get("node_uid") or "")
+        asset["ports"] = node_spec_service.ports_for(uid)
+        asset["config_fields"] = node_spec_service.CONFIG_FIELDS.get(uid) or []
+        try:
+            asset["config"] = json.loads(asset.get("config_json") or "{}")
+        except Exception:
+            asset["config"] = {}
+    return assets
+
+
+def get_asset(owner_sases_id: str, node_uid: str) -> dict | None:
+    for a in list_assets(owner_sases_id):
+        if a.get("node_uid") == node_uid:
+            return a
+    return None
+
+
+def rebuild_all() -> int:
+    ensure_schema()
+    with db_cursor() as cur:
+        cur.execute("SELECT sases_id FROM users")
+        owners = [str(r["sases_id"]) for r in cur.fetchall() if r["sases_id"]]
+    total = rebuild_assets("")
+    for owner in owners:
+        total += rebuild_assets(owner)
+    return total

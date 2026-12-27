@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SASES 设备与远程</title>
+<style>
+  body{margin:0;background:#f5f6f8;color:#1f2937;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+  header{padding:14px 18px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;gap:12px;align-items:center}
+  h1{font-size:17px;margin:0;flex:1;color:#111827}
+  main{max-width:980px;margin:0 auto;padding:16px 18px 40px}
+  section{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px;margin-bottom:14px}
+  h2{color:#111827;font-size:14px;margin:0 0 10px}
+  input,button,select{background:#fff;color:#1f2937;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;font:inherit}
+  button{background:#2f6fed;border-color:#2f6fed;color:#fff;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  code{color:#2563eb;word-break:break-all}
+  .muted{color:#8b95a5}
+  .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .ok{color:#16a34a}.bad{color:#dc2626}
+  body.embed header{display:none}
+  body.embed main{max-width:none;padding:10px 14px 24px}
+</style>
+</head>
+<body>
+<script>if(new URLSearchParams(location.search).get("embed")==="1")document.body.classList.add("embed");</script>
+<header><h1>设备与远程</h1><span id="who" class="muted"></span><button onclick="location.reload()">刷新</button></header>
+<main>
+  <section>
+    <h2>本设备</h2>
+    <div class="row">
+      <label class="row" style="gap:8px">允许他人远程协助
+        <input id="allow-remote" type="checkbox" style="width:auto">
+      </label>
+      <span class="muted">本设备 ID</span><code id="remote-id">-</code>
+      <button id="gen-code" type="button">生成验证码</button>
+      <code id="pair-code" style="font-size:18px;letter-spacing:2px">-</code>
+      <span id="pair-status" class="muted"></span>
+    </div>
+  </section>
+  <section>
+    <h2>远程伙伴设备</h2>
+    <div class="row">
+      <input id="peer-id" placeholder="输入对方设备 ID" style="flex:1;min-width:180px">
+      <button type="button" onclick="lookupPeer()">查找</button>
+    </div>
+    <div class="row" id="peer-code-row" style="display:none;margin-top:8px">
+      <input id="peer-code" placeholder="输入对方验证码" style="flex:1;min-width:180px">
+      <button id="connect-btn" type="button" onclick="connectRemote()">连接</button>
+      <span id="peer-status" class="muted"></span>
+    </div>
+  </section>
+  <section>
+    <h2>等待我同意的远程请求</h2>
+    <div id="pending-list" class="muted">暂无待同意请求</div>
+  </section>
+</main>
+<script>
+(function(){
+  const token = localStorage.getItem('sases_token') || sessionStorage.getItem('sases_token') || '';
+  let nodeId = localStorage.getItem('sases_node_id') || 'local-assistant';
+  const $ = id => document.getElementById(id);
+  async function api(path, opt={}){
+    const r = await fetch(path, {...opt, headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json',...(opt.headers||{})}});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.detail || d.error || ('HTTP '+r.status));
+    return d;
+  }
+  async function init(){
+    if(!token){ $('pair-status').textContent='未登录'; return; }
+    try{ const id = await api('/devices/identity'); nodeId = id.node_id || nodeId; localStorage.setItem('sases_node_id', nodeId); }catch(e){}
+    try{
+      const p = await api('/remote/profile?node_id='+encodeURIComponent(nodeId));
+      $('remote-id').textContent = p.remote_id || '-';
+      $('allow-remote').checked = !!p.allow_remote;
+    }catch(e){ $('pair-status').textContent = e.message; $('pair-status').className='bad'; }
+    await loadPending();
+    setInterval(loadPending, 5000);
+    const refreshPending = function(){ if(document.visibilityState === 'visible') loadPending(); };
+    document.addEventListener('visibilitychange', refreshPending);
+    window.addEventListener('focus', refreshPending);
+    window.addEventListener('pageshow', refreshPending);
+  }
+  async function loadPending(){
+    try{
+      const d = await api('/remote/pending');
+      const links = d.links || [];
+      const box = $('pending-list');
+      const sig = links.map(function(l){ return [l.id,l.node_id,l.remote_id,l.controller_user_id].join(':'); }).join('|');
+      if(box.dataset.sig === sig){ return; }
+      box.dataset.sig = sig;
+      box.innerHTML = '';
+      if(!links.length){ box.textContent = '暂无待同意请求'; return; }
+      links.forEach(function(l){
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.margin = '6px 0';
+        const text = document.createElement('span');
+        text.className = 'muted';
+        text.textContent = '设备 ' + (l.node_id || '-') + ' · 远程ID ' + (l.remote_id || '-') + ' · 请求方 ' + (l.controller_user_id || '-');
+        const ok = document.createElement('button');
+        ok.type = 'button'; ok.textContent = '同意远程协助';
+        ok.onclick = async function(){ await window.approveRemote(l.id); };
+        const no = document.createElement('button');
+        no.type = 'button'; no.textContent = '拒绝';
+        no.style.background = '#fff'; no.style.color = '#d93025'; no.style.borderColor = '#d93025';
+        no.onclick = async function(){ await window.revokeRemote(l.id); };
+        row.appendChild(text); row.appendChild(ok); row.appendChild(no); box.appendChild(row);
+      });
+    }catch(e){ $('pending-list').textContent = '待同意请求加载失败: ' + e.message; }
+  }
+  window.approveRemote = async function(linkId){
+    try{ await api('/remote/approve', {method:'POST', body:JSON.stringify({link_id:Number(linkId),scope:'task'})}); await loadPending(); }
+    catch(e){ alert('同意失败: ' + e.message); }
+  };
+  window.revokeRemote = async function(linkId){
+    try{ await api('/remote/revoke', {method:'POST', body:JSON.stringify({link_id:Number(linkId)})}); await loadPending(); }
+    catch(e){ alert('拒绝失败: ' + e.message); }
+  };
+
+  window.genCode = async function(){
+    const btn = $('gen-code'); btn.disabled = true;
+    $('pair-status').textContent = '生成中...'; $('pair-status').className='muted';
+    try{
+      const d = await api('/remote/code', {method:'POST', body:JSON.stringify({node_id:nodeId})});
+      $('pair-code').textContent = d.code || '-';
+      $('pair-status').textContent = '10 分钟内有效';
+    }catch(e){ $('pair-status').textContent = e.message; $('pair-status').className='bad'; }
+    finally{ btn.disabled = false; }
+  };
+  document.getElementById('gen-code').addEventListener('click', function (e) {
+    e.preventDefault();
+    window.genCode();
+  });
+
+  window.lookupPeer = async function(){
+    const rid = ($('peer-id').value || '').trim();
+    if (!rid) { $('peer-status').textContent = '请输入对方设备 ID'; return; }
+    try {
+      const d = await api('/remote/lookup?remote_id=' + encodeURIComponent(rid));
+      if (!d.exists) { $('peer-status').textContent = '未找到该设备'; $('peer-code-row').style.display = 'none'; return; }
+      $('peer-code-row').style.display = 'flex';
+      $('peer-status').textContent = '已找到设备，请输入验证码';
+      $('peer-code').focus();
+    } catch(e) { $('peer-status').textContent = e.message; }
+  };
+  window.connectRemote = async function(){
+    const code = ($('peer-code').value||'').trim();
+    if(!code){ $('peer-status').textContent='请输入验证码'; $('peer-status').className='bad'; return; }
+    try{
+      await api('/remote/request', {method:'POST', body:JSON.stringify({code:code})});
+      $('peer-status').textContent='已请求，等待对方同意'; $('peer-status').className='ok';
+    }catch(e){ $('peer-status').textContent=e.message; $('peer-status').className='bad'; }
+  };
+  $('allow-remote').onchange = async function(e){
+    try{
+      await api('/remote/profile', {method:'PUT', body:JSON.stringify({node_id:nodeId,allow_remote:e.target.checked})});
+      $('pair-status').textContent = e.target.checked ? '已允许远程协助' : '已关闭远程协助';
+      $('pair-status').className = 'ok';
+    }catch(err){
+      e.target.checked = !e.target.checked;
+      $('pair-status').textContent = err.message; $('pair-status').className='bad';
+    }
+  };
+  init();
+})();
+</script>
+</body>
+</html>

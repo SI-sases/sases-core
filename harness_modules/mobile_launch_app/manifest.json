@@ -1,0 +1,26 @@
+{
+  "id": "mobile_launch_app",
+  "name": "启动手机 App（P1）",
+  "description": "按包名启动手机已安装 App；需要手机上开启 P1 本机控制",
+  "version": "1.0.0",
+  "capabilities": [
+    "device_read"
+  ],
+  "permissions": [
+    "device_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "package": {
+      "type": "string",
+      "required": true,
+      "desc": "Android package name"
+    },
+    "timeout": {
+      "type": "number",
+      "default": 8.0,
+      "desc": "等待设备回报秒数"
+    }
+  }
+}

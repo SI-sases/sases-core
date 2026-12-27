@@ -1,0 +1,21 @@
+{
+  "id": "mobile_get_ui",
+  "name": "读取手机 UI 层级（只读）",
+  "description": "向当前用户的在线手机排队 mobile.get_ui 命令并等待回报；只读，不执行点击/滑动/输入",
+  "version": "1.0.0",
+  "capabilities": [
+    "device_read"
+  ],
+  "permissions": [
+    "device_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "timeout": {
+      "type": "number",
+      "default": 8.0,
+      "desc": "等待设备回报的秒数（0.5-30）"
+    }
+  }
+}

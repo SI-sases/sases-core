@@ -1,0 +1,14 @@
+name: docker-build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write build metadata
+        run: python3 scripts/write_build_info.py
+      - name: Build image
+        run: docker build -f deploy/docker/Dockerfile -t sases:test .

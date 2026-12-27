@@ -1,0 +1,213 @@
+package com.sases.mobile;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ComponentName;
+import android.content.Context;
+import android.graphics.Rect;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * SASES 只读无障碍服务骨架。
+ *
+ * 约束：
+ * - 仅读取前台 App / Activity 与 UI 节点信息（text / contentDescription / viewIdResourceName /
+ *   className / boundsInScreen / clickable）。
+ * - 不执行任何点击、滑动、输入、手势或全局动作；不调用 performAction / dispatchGesture。
+ * - 不自动开启、不伪造授权；必须由用户在系统无障碍设置中手动开启。
+ * - 静态只读状态方法供后续桥接读取。
+ *
+ * 注意：本文件为待落盘副本。目标路径
+ * mobile/android/app/src/main/java/com/sases/mobile/SasesAccessibilityService.java
+ * 当前被写入白名单拒绝，需放开后复制过去。
+ */
+public class SasesAccessibilityService extends AccessibilityService {
+
+    private static final int MAX_NODES = 400;
+    private static final int MAX_DEPTH = 40;
+
+    private static volatile SasesAccessibilityService instance;
+    private static volatile String foregroundPackage = "";
+    private static volatile String foregroundActivity = "";
+    private static volatile long lastEventTime = 0L;
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        instance = this;
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info != null) {
+            // 仅订阅窗口状态变化，用于感知前台 App / Activity；不订阅内容变化做任何操作。
+            info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+            info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC;
+            info.flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            setServiceInfo(info);
+        }
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null) {
+            return;
+        }
+        try {
+            if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                CharSequence pkg = event.getPackageName();
+                CharSequence cls = event.getClassName();
+                if (!TextUtils.isEmpty(pkg)) {
+                    foregroundPackage = pkg.toString();
+                }
+                if (!TextUtils.isEmpty(cls)) {
+                    foregroundActivity = cls.toString();
+                }
+                lastEventTime = System.currentTimeMillis();
+            }
+        } catch (Throwable ignored) {
+            // 只读骨架：任何异常都不影响系统与其他服务。
+        }
+    }
+
+    @Override
+    public void onInterrupt() {
+        // 只读骨架：无需处理。
+    }
+
+    @Override
+    public void onDestroy() {
+        if (instance == this) {
+            instance = null;
+        }
+        super.onDestroy();
+    }
+
+    // ---------------------------------------------------------------------
+    // 静态只读状态方法（供后续桥接读取）
+    // ---------------------------------------------------------------------
+
+    /** 服务是否已由用户在系统无障碍设置中手动开启并连接。 */
+    public static boolean isServiceConnected() {
+        return instance != null;
+    }
+
+    /** 系统无障碍设置中是否已启用本服务（只读查询，不会修改设置）。 */
+    public static boolean isEnabledInSettings(Context context) {
+        if (context == null) {
+            return false;
+        }
+        try {
+            ComponentName component = new ComponentName(context, SasesAccessibilityService.class);
+            String enabled = Settings.Secure.getString(
+                    context.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (TextUtils.isEmpty(enabled)) {
+                return false;
+            }
+            String flat = component.flattenToString();
+            String shortFlat = component.flattenToShortString();
+            for (String item : enabled.split(":")) {
+                if (flat.equalsIgnoreCase(item) || shortFlat.equalsIgnoreCase(item)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return false;
+    }
+
+    /** 最近一次窗口状态变化的前台包名；未知时为空字符串。 */
+    public static String getForegroundPackage() {
+        return foregroundPackage;
+    }
+
+    /** 最近一次窗口状态变化的前台 Activity / 类名；未知时为空字符串。 */
+    public static String getForegroundActivity() {
+        return foregroundActivity;
+    }
+
+    /** 最近一次窗口状态变化的时间戳（毫秒）；未知时为 0。 */
+    public static long getLastEventTime() {
+        return lastEventTime;
+    }
+
+    /**
+     * 只读快照：读取当前前台窗口的 UI 节点树。
+     * 不执行任何操作，仅返回 JSON 字符串；服务未连接时返回 {"connected":false,"nodes":[]}。
+     */
+    public static String readUiSnapshotJson() {
+        JSONObject root = new JSONObject();
+        try {
+            SasesAccessibilityService svc = instance;
+            root.put("connected", svc != null);
+            root.put("package", foregroundPackage);
+            root.put("activity", foregroundActivity);
+            JSONArray nodes = new JSONArray();
+            if (svc != null) {
+                AccessibilityNodeInfo rootNode = null;
+                try {
+                    rootNode = svc.getRootInActiveWindow();
+                    if (rootNode != null) {
+                        collectNodes(rootNode, nodes, 0);
+                    }
+                } finally {
+                    if (rootNode != null) {
+                        try {
+                            rootNode.recycle();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+            root.put("nodes", nodes);
+        } catch (Throwable ignored) {
+            // 返回已构建的部分结果。
+        }
+        return root.toString();
+    }
+
+    private static void collectNodes(AccessibilityNodeInfo node, JSONArray out, int depth) {
+        if (node == null || out.length() >= MAX_NODES || depth > MAX_DEPTH) {
+            return;
+        }
+        try {
+            JSONObject item = new JSONObject();
+            CharSequence text = node.getText();
+            CharSequence desc = node.getContentDescription();
+            CharSequence cls = node.getClassName();
+            item.put("text", text == null ? "" : text.toString());
+            item.put("contentDescription", desc == null ? "" : desc.toString());
+            item.put("viewId", node.getViewIdResourceName() == null ? "" : node.getViewIdResourceName());
+            item.put("className", cls == null ? "" : cls.toString());
+            item.put("clickable", node.isClickable());
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            item.put("bounds", bounds.left + "," + bounds.top + "," + bounds.right + "," + bounds.bottom);
+            out.put(item);
+        } catch (Throwable ignored) {
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = null;
+            try {
+                child = node.getChild(i);
+                if (child != null) {
+                    collectNodes(child, out, depth + 1);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (child != null) {
+                    try {
+                        child.recycle();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "mobile_key",
+  "name": "手机系统按键（P1）",
+  "description": "执行 back/home/recents 系统键；需要手机上开启 P1 本机控制",
+  "version": "1.0.0",
+  "capabilities": [
+    "device_read"
+  ],
+  "permissions": [
+    "device_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "key": {
+      "type": "string",
+      "required": true,
+      "desc": "back/home/recents"
+    },
+    "timeout": {
+      "type": "number",
+      "default": 8.0,
+      "desc": "等待设备回报秒数"
+    }
+  }
+}

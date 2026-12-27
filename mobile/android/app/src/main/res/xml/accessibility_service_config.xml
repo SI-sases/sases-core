@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SASES 无障碍服务配置。
+  - UI 读取：读取前台应用与 UI 节点展示信息。
+  - P1 操作：点击、输入文字、系统键、长按和滑动手势。
+    所有写操作都必须由用户在 SASES 内手动开启 P1 本机控制开关。
+  - 快捷键与手势优先使用节点 ACTION；长按手势作为节点不支持时的回退。
+  - 不自动开启：必须由用户在系统无障碍设置中手动启用。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/app_name"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:notificationTimeout="100"
+    android:settingsActivity="com.sases.mobile.MainActivity" />

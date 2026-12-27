@@ -1,0 +1,31 @@
+{
+  "id": "feedback_inbox",
+  "name": "反馈箱",
+  "description": "读取/处理 SASES 反馈箱与 agent_feedback；只按证据逐条 resolve，禁止批量清空。",
+  "version": "1.0.0",
+  "capabilities": [
+    "feedback_inbox"
+  ],
+  "permissions": [
+    "file_read",
+    "restricted_file_write"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "action": {
+      "type": "string",
+      "default": "list",
+      "desc": "list / deliver / resolve / list_agent / resolve_agent"
+    },
+    "limit": {
+      "type": "int",
+      "default": 10,
+      "desc": "list/list_agent 返回上限，最大 50"
+    },
+    "ids": {
+      "type": "array",
+      "desc": "resolve/resolve_agent 的反馈 ID 列表"
+    }
+  }
+}

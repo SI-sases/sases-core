@@ -1,0 +1,267 @@
+﻿page,button_id,label,source,priority,status
+app.html,,中文,static-html,P2,pending
+app.html,,English,static-html,P2,pending
+app.html,login-btn,登录 / Login,static-html,P2,pending
+app.html,reg-submit,注册 / Sign Up,static-html,P2,pending
+app.html,reset-submit,重置密码 / Reset Password,static-html,P2,pending
+app.html,hamburger-btn,,static-html,P2,pending
+app.html,subtask-chip,子任务 0,static-html,P2,pending
+app.html,top-search-btn,,static-html,P2,pending
+app.html,top-plus-btn,,static-html,P2,pending
+app.html,chat-back-btn,,static-html,P2,pending
+app.html,chat-mode-btn,自由模式 ▾,static-html,P2,pending
+app.html,chat-info-btn,⋯,static-html,P2,pending
+app.html,group-settings-btn,⋯,static-html,P2,pending
+app.html,toggle-voice-btn,🎤,static-html,P2,pending
+app.html,identity-btn,🤖,static-html,P2,pending
+app.html,input-plus-btn,＋,static-html,P2,pending
+app.html,send-btn,发送,static-html,P2,pending
+app.html,stop-btn,⏹,static-html,P2,pending
+app.html,subpage-back-btn,,static-html,P2,pending
+app.html,subpage-more-btn,⋯,static-html,P2,pending
+app.html,subpage-right-btn,,static-html,P2,pending
+app.html,,消息,static-html,P2,pending
+app.html,,智能体,static-html,P2,pending
+app.html,,发现,static-html,P2,pending
+app.html,,我的,static-html,P2,pending
+app.html,child-window-close,×,static-html,P2,pending
+app.html,,子智能体 0,static-html,P2,pending
+app.html,,Backlog,static-html,P2,pending
+app.html,,总览,static-html,P2,pending
+app.html,,后台任务 0,static-html,P2,pending
+app.html,,审批 0,static-html,P2,pending
+app.html,cap-modal-close,关闭,static-html,P2,pending
+app_shell.html,logout,退出,static-html,P0,pending
+app_shell.html,back,返回,static-html,P0,pending
+app_shell.html,attach,📎,static-html,P0,pending
+app_shell.html,send,发送,static-html,P0,pending
+app_shell.html,,×,static-html,P0,pending
+app_shell.html,,取消,static-html,P0,pending
+app_shell.html,pushbtn,开启通知,static-html,P0,pending
+app_shell.html,txBtn,转账,static-html,P0,pending
+capabilities.html,,1){history.back()}else{location.href=(innerWidth 返回,static-html,P2,pending
+capabilities.html,add,添加,static-html,P2,pending
+capabilities.html,,删除,static-html,P2,pending
+friends.html,,返回,static-html,P2,pending
+friends.html,search,搜索,static-html,P2,pending
+groups.html,,返回,static-html,P2,pending
+groups.html,createGroup,创建,static-html,P2,pending
+groups.html,back,返回,static-html,P2,pending
+groups.html,membersBtn,成员,static-html,P2,pending
+groups.html,tasksBtn,任务,static-html,P2,pending
+groups.html,annBtn,公告,static-html,P2,pending
+groups.html,redBtn,红包,static-html,P2,pending
+groups.html,modeBtn,模式,static-html,P2,pending
+groups.html,settingsBtn,设置,static-html,P2,pending
+groups.html,inviteBtn,邀请,static-html,P2,pending
+groups.html,leaveBtn,退出,static-html,P2,pending
+groups.html,dismissBtn,解散,static-html,P2,pending
+groups.html,saveSet,保存,static-html,P2,pending
+groups.html,send,发送,static-html,P2,pending
+hive.html,,刷新,static-html,P2,pending
+hive.html,,对比,static-html,P2,pending
+hive.html,,过滤,static-html,P2,pending
+hive.html,,重放,static-html,P2,pending
+incidents.html,go,查询,static-html,P2,pending
+incidents.html,group-bind,绑定到群,static-html,P2,pending
+incidents.html,group-suggest,生成回复,static-html,P2,pending
+incidents.html,group-quota,检查额度,static-html,P2,pending
+incidents.html,group-go,发送,static-html,P2,pending
+incidents.html,friend-go,调用,static-html,P2,pending
+index.html,,中文,static-html,P0,pending
+index.html,,English,static-html,P0,pending
+index.html,login-btn,登录 / Login,static-html,P0,pending
+index.html,reg-submit,注册 / Sign Up,static-html,P0,pending
+index.html,reset-submit,重置密码 / Reset Password,static-html,P0,pending
+index.html,hamburger-btn,,static-html,P0,pending
+index.html,subtask-chip,子任务 0,static-html,P0,pending
+index.html,top-search-btn,,static-html,P0,pending
+index.html,top-plus-btn,,static-html,P0,pending
+index.html,chat-back-btn,,static-html,P0,pending
+index.html,chat-mode-btn,自由模式 ▾,static-html,P0,pending
+index.html,chat-info-btn,⋯,static-html,P0,pending
+index.html,group-settings-btn,⋯,static-html,P0,pending
+index.html,toggle-voice-btn,🎤,static-html,P0,pending
+index.html,identity-btn,🤖,static-html,P0,pending
+index.html,input-plus-btn,＋,static-html,P0,pending
+index.html,send-btn,发送,static-html,P0,pending
+index.html,stop-btn,⏹,static-html,P0,pending
+index.html,subpage-back-btn,,static-html,P0,pending
+index.html,subpage-more-btn,⋯,static-html,P0,pending
+index.html,subpage-right-btn,,static-html,P0,pending
+index.html,,消息,static-html,P0,pending
+index.html,,智能体,static-html,P0,pending
+index.html,,发现,static-html,P0,pending
+index.html,,我的,static-html,P0,pending
+index.html,child-window-close,×,static-html,P0,pending
+index.html,,子智能体 0,static-html,P0,pending
+index.html,,Backlog,static-html,P0,pending
+index.html,,总览,static-html,P0,pending
+index.html,,后台任务 0,static-html,P0,pending
+index.html,,审批 0,static-html,P0,pending
+index.html,cap-modal-close,关闭,static-html,P0,pending
+index_legacy.html,,中文,static-html,P2,pending
+index_legacy.html,,English,static-html,P2,pending
+index_legacy.html,login-btn,登录 / Login,static-html,P2,pending
+index_legacy.html,reg-submit,注册 / Sign Up,static-html,P2,pending
+index_legacy.html,reset-submit,重置密码 / Reset Password,static-html,P2,pending
+index_legacy.html,hamburger-btn,,static-html,P2,pending
+index_legacy.html,subtask-chip,子任务 0,static-html,P2,pending
+index_legacy.html,top-search-btn,,static-html,P2,pending
+index_legacy.html,top-plus-btn,,static-html,P2,pending
+index_legacy.html,chat-back-btn,,static-html,P2,pending
+index_legacy.html,chat-mode-btn,自由模式 ▾,static-html,P2,pending
+index_legacy.html,chat-info-btn,⋯,static-html,P2,pending
+index_legacy.html,group-settings-btn,⋯,static-html,P2,pending
+index_legacy.html,toggle-voice-btn,🎤,static-html,P2,pending
+index_legacy.html,identity-btn,🤖,static-html,P2,pending
+index_legacy.html,input-plus-btn,＋,static-html,P2,pending
+index_legacy.html,send-btn,发送,static-html,P2,pending
+index_legacy.html,stop-btn,⏹,static-html,P2,pending
+index_legacy.html,subpage-back-btn,,static-html,P2,pending
+index_legacy.html,subpage-more-btn,⋯,static-html,P2,pending
+index_legacy.html,subpage-right-btn,,static-html,P2,pending
+index_legacy.html,,消息,static-html,P2,pending
+index_legacy.html,,智能体,static-html,P2,pending
+index_legacy.html,,发现,static-html,P2,pending
+index_legacy.html,,我的,static-html,P2,pending
+index_legacy.html,child-window-close,×,static-html,P2,pending
+index_legacy.html,,子智能体 0,static-html,P2,pending
+index_legacy.html,,Backlog,static-html,P2,pending
+index_legacy.html,,总览,static-html,P2,pending
+index_legacy.html,,后台任务 0,static-html,P2,pending
+index_legacy.html,,审批 0,static-html,P2,pending
+index_legacy.html,cap-modal-close,关闭,static-html,P2,pending
+index_v2.html,,中文,static-html,P2,pending
+index_v2.html,,English,static-html,P2,pending
+index_v2.html,login-btn,登录 / Login,static-html,P2,pending
+index_v2.html,reg-submit,注册 / Sign Up,static-html,P2,pending
+index_v2.html,reset-submit,重置密码 / Reset Password,static-html,P2,pending
+index_v2.html,hamburger-btn,,static-html,P2,pending
+index_v2.html,subtask-chip,子任务 0,static-html,P2,pending
+index_v2.html,top-search-btn,,static-html,P2,pending
+index_v2.html,top-plus-btn,,static-html,P2,pending
+index_v2.html,chat-back-btn,,static-html,P2,pending
+index_v2.html,chat-mode-btn,自由模式 ▾,static-html,P2,pending
+index_v2.html,chat-info-btn,⋯,static-html,P2,pending
+index_v2.html,group-settings-btn,⋯,static-html,P2,pending
+index_v2.html,toggle-voice-btn,🎤,static-html,P2,pending
+index_v2.html,identity-btn,🤖,static-html,P2,pending
+index_v2.html,input-plus-btn,＋,static-html,P2,pending
+index_v2.html,send-btn,发送,static-html,P2,pending
+index_v2.html,stop-btn,⏹,static-html,P2,pending
+index_v2.html,subpage-back-btn,,static-html,P2,pending
+index_v2.html,subpage-more-btn,⋯,static-html,P2,pending
+index_v2.html,subpage-right-btn,,static-html,P2,pending
+index_v2.html,,消息,static-html,P2,pending
+index_v2.html,,智能体,static-html,P2,pending
+index_v2.html,,发现,static-html,P2,pending
+index_v2.html,,我的,static-html,P2,pending
+index_v2.html,child-window-close,×,static-html,P2,pending
+index_v2.html,,子智能体 0,static-html,P2,pending
+index_v2.html,,Backlog,static-html,P2,pending
+index_v2.html,,总览,static-html,P2,pending
+index_v2.html,,后台任务 0,static-html,P2,pending
+index_v2.html,,审批 0,static-html,P2,pending
+index_v2.html,cap-modal-close,关闭,static-html,P2,pending
+link.html,,刷新,static-html,P2,pending
+link.html,gen-code,生成验证码,static-html,P2,pending
+link.html,,查找,static-html,P2,pending
+link.html,connect-btn,连接,static-html,P2,pending
+login.html,,中文,static-html,P2,pending
+login.html,,English,static-html,P2,pending
+login.html,login-btn,登录 / Login,static-html,P2,pending
+login.html,reg-submit,注册 / Sign Up,static-html,P2,pending
+login.html,reset-submit,重置密码 / Reset Password,static-html,P2,pending
+login.html,install-btn,安装到桌面,static-html,P2,pending
+node_editor.html,chatToggle,对话 0,static-html,P0,PASS
+node_editor.html,agiHelp,✨ AGI 帮我,static-html,P0,PASS
+node_editor.html,depthToggle,3D,static-html,P0,NOT_APPLICABLE
+node_editor.html,zoomOut,−,static-html,P0,PASS
+node_editor.html,zoomIn,＋,static-html,P0,PASS
+node_editor.html,fitView,适应,static-html,P0,PASS
+node_editor.html,minimapToggle,小地图,static-html,P0,NOT_APPLICABLE
+node_editor.html,manualToggle,手动添加,static-html,P0,NOT_APPLICABLE
+node_editor.html,openWisdom,智维空间,static-html,P0,NOT_APPLICABLE
+node_editor.html,newGraph,新建图,static-html,P0,NOT_APPLICABLE
+node_editor.html,marqueeToggle,框选,static-html,P0,PASS
+node_editor.html,editorMore,⋯,static-html,P0,PASS
+node_editor.html,saveGraph,保存,static-html,P0,PASS
+node_editor.html,chatPin,📌,static-html,P0,PASS
+node_editor.html,chatClose,×,static-html,P0,PASS
+node_editor.html,miniPin,📌,static-html,P0,PASS
+node_editor.html,miniClose,×,static-html,P0,PASS
+node_editor.html,voiceBtn,🎙,static-html,P0,BLOCKED
+node_editor.html,attachBtn,＋,static-html,P0,PASS
+node_editor.html,,图片,static-html,P0,PASS
+node_editor.html,,文件,static-html,P0,PASS
+node_editor.html,send,发送,static-html,P0,PASS
+node_editor.html,agentCapsule,主 AGI,static-html,P0,PASS
+node_editor.html,,⋯ 更多,static-html,P0,PASS
+node_editor.html,morePin,📌,static-html,P0,BLOCKED
+node_editor.html,moreClose,×,static-html,P0,BLOCKED
+node_editor.html,,版本历史,static-html,P0,PASS
+node_editor.html,,▶ 运行,static-html,P0,PASS
+node_editor.html,,＋ 添加节点,static-html,P0,PASS
+node_editor.html,,✨ AGI 修改,static-html,P0,PASS
+node_editor.html,,↶ 撤销,static-html,P0,PASS
+node_editor.html,,↷ 重做,static-html,P0,PASS
+node_editor.html,,🔗 连线,static-html,P0,PASS
+node_editor.html,,💰 报价,static-html,P0,PASS
+node_editor.html,,🕘 记录,static-html,P0,PASS
+node_editor.html,,📦 导出包,static-html,P0,PASS
+node_editor.html,,📥 导入包,static-html,P0,PASS
+node_editor.html,,⬇ 导出图,static-html,P0,PASS
+node_editor.html,,⬆ 导入图,static-html,P0,PASS
+node_editor.html,,💾 保存,static-html,P0,PASS
+node_editor.html,,📦 发布,static-html,P0,BLOCKED
+node_editor.html,insp-close,×,static-html,P0,PASS
+node_editor.html,insp-config-save,应用配置,static-html,P0,PASS
+node_editor.html,insp-media-pick,选择媒体,static-html,P0,PASS
+node_editor.html,insp-preview,预览媒体,static-html,P0,PASS
+node_editor.html,musicEdit,打开钢琴卷帘,static-html,P0,PASS
+node_editor.html,instPick,选择音源,static-html,P0,PASS
+node_editor.html,devicePick,选择声卡,static-html,P0,PASS
+node_editor.html,midiPick,选择 MIDI,static-html,P0,PASS
+node_editor.html,imageLayers,图层,static-html,P0,PASS
+node_editor.html,runConfirmCancel,取消,static-html,P0,PASS
+node_editor.html,runConfirmGo,运行,static-html,P0,PASS
+node_editor.html,versionsRefresh,刷新,static-html,P0,PASS
+node_editor.html,versionsClose,关闭,static-html,P0,PASS
+node_editor.html,layerPreviewBtn,预览,static-html,P0,PASS
+node_editor.html,layerUndo,撤销,static-html,P0,PASS
+node_editor.html,layerAddFile,添加图片,static-html,P0,PASS
+node_editor.html,layerSave,保存,static-html,P0,PASS
+node_editor.html,layerClose,关闭,static-html,P0,PASS
+node_editor.html,midiScan,刷新,static-html,P0,PASS
+node_editor.html,midiClose,关闭,static-html,P0,PASS
+node_editor.html,deviceScan,刷新,static-html,P0,PASS
+node_editor.html,deviceClose,关闭,static-html,P0,PASS
+node_editor.html,instScan,扫描,static-html,P0,PASS
+node_editor.html,instClose,关闭,static-html,P0,PASS
+node_editor.html,musicAddTrack,加轨,static-html,P0,PASS
+node_editor.html,musicPlay,播放,static-html,P0,PASS
+node_editor.html,musicStop,停止,static-html,P0,PASS
+node_editor.html,musicSave,保存,static-html,P0,PASS
+node_editor.html,musicClose,关闭,static-html,P0,PASS
+node_editor.html,cdkGo,激活,static-html,P0,BLOCKED
+node_editor.html,mediaPin,📌,static-html,P0,PASS
+node_editor.html,mediaClose,×,static-html,P0,PASS
+node_editor.html,repairGo,让主 AGI 修复,static-html,P0,PASS
+node_editor.html,repairClose,×,static-html,P0,PASS
+node_editor.html,repairApply,应用,static-html,P0,PASS
+node_editor.html,repairCancel,取消,static-html,P0,PASS
+node_editor.html,runPromptGo,运行图,static-html,P0,PASS
+node_editor.html,runPromptClose,×,static-html,P0,PASS
+offline.html,,重新加载,static-html,P2,pending
+pair.html,go,配对,static-html,P2,pending
+transfer.html,,返回,static-html,P2,pending
+transfer.html,cmdbtn,发送,static-html,P2,pending
+transfer.html,attach,📎,static-html,P2,pending
+transfer.html,send,发送,static-html,P2,pending
+transfer.html,,取消,static-html,P2,pending
+u.html,,添加为好友,static-html,P2,pending
+node_editor.html,,🧾 审核,dynamic-menu,P0,BLOCKED
+node_editor.html,,🤖 AI 交付,dynamic-menu,P0,BLOCKED
+node_editor.html,,↩ 取消发布,dynamic-menu,P0,BLOCKED
+node_editor.html,,🗑 删除整图,dynamic-menu,P0,BLOCKED

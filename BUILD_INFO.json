@@ -1,0 +1,11 @@
+{
+  "branch": "client-baseline/local-client-baseline-20261225",
+  "commit": "5d340057be551f09041a09b85eec991b8336af3d",
+  "base_commit": "bfdc290e",
+  "baseline": "local-client-baseline-20261225",
+  "snapshot": true,
+  "client_baseline": true,
+  "server_health_tables": 232,
+  "server_user_tables": 231,
+  "built_at": "2026-12-25T12:20:00"
+}

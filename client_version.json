@@ -1,0 +1,12 @@
+{
+  "channel": "release",
+  "role": "client",
+  "version": "20261220.64",
+  "build": "20261221-friend-unread",
+  "min_version": "0.0.0",
+  "published_at": "2026-12-21T18:09:24",
+  "package_url": "https://sases.example.invalid/static/downloads/sases-client-20261220.64.zip",
+  "sha256": "00831d9dd803d9a7f81577a0377d824fa37d1e08207a416bba6ef63df290babb",
+  "size": 3527109,
+  "notes": "SASES friend message unread increment"
+}

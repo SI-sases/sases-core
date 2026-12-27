@@ -1,0 +1,27 @@
+{
+  "id": "test_run",
+  "name": "测试运行",
+  "description": "运行明确指定的 tests/*.py pytest 测试；只允许测试目录内的 .py 文件。",
+  "version": "1.0.0",
+  "capabilities": [
+    "test_run"
+  ],
+  "permissions": [
+    "file_read",
+    "local_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "tests": {
+      "type": "array",
+      "required": true,
+      "desc": "要运行的 tests/*.py 相对路径列表"
+    },
+    "timeout": {
+      "type": "int",
+      "default": 120,
+      "desc": "pytest 超时秒数，最大 300"
+    }
+  }
+}

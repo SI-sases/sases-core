@@ -1,0 +1,41 @@
+{
+  "id": "mobile_wait_for",
+  "name": "等待手机 UI 节点（只读）",
+  "description": "轮询 mobile.get_ui，等待当前用户在线手机 UI 出现匹配 text / view_id / content_description 的节点；只读，不执行点击/滑动/输入",
+  "version": "1.0.0",
+  "capabilities": [
+    "device_read"
+  ],
+  "permissions": [
+    "device_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "text": {
+      "type": "string",
+      "default": "",
+      "desc": "节点 text 包含匹配（子串）"
+    },
+    "view_id": {
+      "type": "string",
+      "default": "",
+      "desc": "节点 viewId 包含匹配（子串）"
+    },
+    "content_description": {
+      "type": "string",
+      "default": "",
+      "desc": "节点 contentDescription 包含匹配（子串）"
+    },
+    "timeout": {
+      "type": "number",
+      "default": 8.0,
+      "desc": "总等待秒数（0.5-30）"
+    },
+    "interval": {
+      "type": "number",
+      "default": 0.5,
+      "desc": "两次轮询之间的间隔秒数（0.1-5）"
+    }
+  }
+}

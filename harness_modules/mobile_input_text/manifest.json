@@ -1,0 +1,41 @@
+{
+  "id": "mobile_input_text",
+  "name": "输入文字到手机节点（P1）",
+  "description": "按 view_id/text/content_description 查找节点并执行 ACTION_SET_TEXT；需要用户在手机上开启 P1 本机控制",
+  "version": "1.0.0",
+  "capabilities": [
+    "device_read"
+  ],
+  "permissions": [
+    "device_command"
+  ],
+  "entrypoint": "main.py",
+  "node_type": "harness",
+  "params": {
+    "view_id": {
+      "type": "string",
+      "default": "",
+      "desc": "节点 viewId 子串"
+    },
+    "text": {
+      "type": "string",
+      "default": "",
+      "desc": "节点 text 子串（当前值）"
+    },
+    "content_description": {
+      "type": "string",
+      "default": "",
+      "desc": "节点 contentDescription 子串"
+    },
+    "value": {
+      "type": "string",
+      "required": true,
+      "desc": "写入的文字"
+    },
+    "timeout": {
+      "type": "number",
+      "default": 8.0,
+      "desc": "等待设备回报秒数"
+    }
+  }
+}
