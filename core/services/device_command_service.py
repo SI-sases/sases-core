@@ -235,14 +235,17 @@ def claim(user_id: int, command_id: int, device_id: str) -> bool:
 def finish(user_id: int, command_id: int, status: str, result: str) -> bool:
     ensure_schema()
     now = datetime.now().isoformat()
+    normalized = str(status or "done").strip().lower()
+    if normalized in ("done", "ok", "success"):
+        normalized = "completed"
     with db_cursor(commit=True) as cur:
         # A cancelled command must never be revived by a late result from a
         # remote worker. The device can ignore the late result and free itself.
         cur.execute("UPDATE device_commands SET status=?,result=?,updated_at=?,finished_at=? "
                     "WHERE id=? AND user_id=? AND status!='cancelled'",
-                    (status, result[:4000000], now, now, int(command_id), int(user_id)))
+                    (normalized, result[:4000000], now, now, int(command_id), int(user_id)))
         if cur.rowcount:
-            _event(cur, user_id, command_id, "result", str(status or "done"))
+            _event(cur, user_id, command_id, "result", str(normalized))
         return cur.rowcount > 0
 
 
