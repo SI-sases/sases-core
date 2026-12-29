@@ -15,28 +15,36 @@ def ensure_schema():
                 user_id INTEGER NOT NULL,
                 content TEXT NOT NULL DEFAULT '',
                 attachments TEXT,
+                source_device TEXT NOT NULL DEFAULT '',
+                target_device TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             )
         """)
+        for col in ("source_device", "target_device"):
+            try:
+                cur.execute("ALTER TABLE device_transfer_messages ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''")
+            except Exception:
+                pass
         cur.execute("CREATE INDEX IF NOT EXISTS idx_device_transfer_user ON device_transfer_messages(user_id,id)")
 
 
-def add_message(user_id: int, content: str, attachments=None) -> dict:
+def add_message(user_id: int, content: str, attachments=None, source_device: str = "", target_device: str = "") -> dict:
     ensure_schema()
     att = json.dumps(attachments, ensure_ascii=False) if attachments else None
     now = datetime.now().isoformat()
     with db_cursor(commit=True) as cur:
-        cur.execute("INSERT INTO device_transfer_messages(user_id,content,attachments,created_at) VALUES(?,?,?,?)",
-                    (int(user_id), str(content or ""), att, now))
+        cur.execute("INSERT INTO device_transfer_messages(user_id,content,attachments,source_device,target_device,created_at) VALUES(?,?,?,?,?,?)",
+                    (int(user_id), str(content or ""), att, str(source_device or ""), str(target_device or ""), now))
         mid = cur.lastrowid
-    return {"id": mid, "sender": "me", "content": content or "", "attachments": att, "created_at": now}
+    return {"id": mid, "sender": "me", "content": content or "", "attachments": att,
+            "source_device": str(source_device or ""), "target_device": str(target_device or ""), "created_at": now}
 
 
 def list_messages(user_id: int, after_id: int = 0, limit: int = 100) -> list[dict]:
     ensure_schema()
     limit = max(1, min(int(limit or 100), 200))
     with db_cursor() as cur:
-        cur.execute("SELECT id,content,attachments,created_at FROM device_transfer_messages "
+        cur.execute("SELECT id,content,attachments,source_device,target_device,created_at FROM device_transfer_messages "
                     "WHERE user_id=? AND id>? ORDER BY id ASC LIMIT ?", (int(user_id), int(after_id or 0), limit))
         rows = [dict(r) for r in cur.fetchall()]
     for r in rows:

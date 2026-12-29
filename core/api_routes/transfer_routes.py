@@ -15,6 +15,8 @@ security = HTTPBearer()
 class TransferBody(BaseModel):
     content: str = ""
     attachments: Optional[list] = None
+    source_device: str = ""
+    target_device: str = ""
 
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
@@ -34,7 +36,8 @@ def list_messages(after_id: int = 0, limit: int = 100, user_id: int = Depends(ge
 async def send_message(body: TransferBody, user_id: int = Depends(get_current_user)):
     if not str(body.content or "").strip() and not body.attachments:
         raise HTTPException(status_code=400, detail="content or attachments required")
-    item = transfer_service.add_message(user_id, body.content, body.attachments)
+    item = transfer_service.add_message(user_id, body.content, body.attachments,
+                                        body.source_device, body.target_device)
     try:
         from .ws_routes import broadcast_to_user
         await broadcast_to_user(user_id, {"type": "transfer_message", "message": item})

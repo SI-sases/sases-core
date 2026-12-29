@@ -114,18 +114,18 @@ async function loadDevices(){
 function attHtml(a){if(!a)return '';try{if(typeof a==='string')a=JSON.parse(a);}catch(e){return '';}return (a||[]).map(x=>'<a class="att" href="#" data-id="'+esc(x.file_id||x.url)+'">📎 '+esc(x.original_name||x.name||'附件')+'</a>').join('');}
 async function load(){
   const d=await api('/transfer/messages?after_id=0&limit=100');const a=d.messages||[];
-  $('msgs').innerHTML=a.length?a.map(m=>'<div class="msg me">'+esc(m.content)+attHtml(m.attachments)+'</div>').join(''):'<div class="empty">还没有内容</div>';
+  $('msgs').innerHTML=a.length?a.map(function(m){var meta=(m.source_device||m.target_device)?('<div style="font-size:10px;color:#9ca3af;margin-bottom:3px">'+esc(m.source_device||'?')+' → '+esc(m.target_device||'?')+'</div>'):'';return '<div class="msg me">'+meta+esc(m.content)+attHtml(m.attachments)+'</div>';}).join(''):'<div class="empty">还没有内容</div>';
   $('msgs').scrollTop=$('msgs').scrollHeight;
 }
 async function send(){
   const text=$('input').value.trim();if(!text)return;$('input').value='';
-  try{await api('/transfer/messages',{method:'POST',body:JSON.stringify({content:text})});await load();}catch(e){alert('发送失败: '+e.message);}
+  try{await api('/transfer/messages',{method:'POST',body:JSON.stringify({content:text,source_device:currentDevice.id,target_device:targetDevice})});await load();}catch(e){alert('发送失败: '+e.message);}
 }
 $('send').onclick=send;$('input').addEventListener('keypress',e=>{if(e.key==='Enter')send();});
 $('attach').onclick=()=>$('file').click();
 $('file').onchange=()=>{
   const f=$('file').files[0];if(!f)return;const rd=new FileReader();
-  rd.onload=async()=>{try{const b64=String(rd.result).split(',')[1]||'';const up=await api('/upload/file',{method:'POST',body:JSON.stringify({original_name:f.name,base64_data:b64})});if(!up.success){alert('上传失败: '+(up.error||''));return;}await api('/transfer/messages',{method:'POST',body:JSON.stringify({content:'[附件] '+f.name,attachments:[up]})});await load();}catch(e){alert('发送失败: '+e.message);}$('file').value='';};
+  rd.onload=async()=>{try{const b64=String(rd.result).split(',')[1]||'';const up=await api('/upload/file',{method:'POST',body:JSON.stringify({original_name:f.name,base64_data:b64})});if(!up.success){alert('上传失败: '+(up.error||''));return;}await api('/transfer/messages',{method:'POST',body:JSON.stringify({content:'[附件] '+f.name,attachments:[up],source_device:currentDevice.id,target_device:targetDevice})});await load();}catch(e){alert('发送失败: '+e.message);}$('file').value='';};
   rd.readAsDataURL(f);
 };
 async function sendCommand(){
