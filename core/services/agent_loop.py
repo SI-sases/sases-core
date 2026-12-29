@@ -999,9 +999,10 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                             "stop_reason": "budget_exceeded",
                             "steps": step - 1, "history": used}
                 return {"status": "budget_exceeded",
-                        "content": ("达到 Token 预算上限（" + str(_budget) + "），任务已停止。\n"
-                                    "已完成：已执行 " + str(step - 1) + " 步。\n"
-                                    "下一步：请缩小任务范围或重试，以便生成最终结论。"),
+                        "content": ("执行未完成：达到 Token 预算上限（" + str(_budget) + "）。\n"
+                                    "原因：本轮模型上下文预算已用尽，未能生成最终总结。\n"
+                                    "已尝试：已执行 " + str(step - 1) + " 步。\n"
+                                    "下一步：请缩小任务范围、提高本次 run 预算后重试。"),
                         "steps": step - 1, "history": used}
             _used_tokens += int(est.get("total") or 0)
             if est["total"] > 60000 or pruned_count:
@@ -1729,7 +1730,12 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                 "content": "已部分完成：已验证 " + str(len(_committed)) + " 个文件，未完成部分可继续。",
                 "verified_files": _committed,
                 "steps": max_steps, "history": used}
-    return {"status": "max_steps", "content": "达到步数上限，未完成任务。", "steps": max_steps, "history": used}
+    return {"status": "max_steps",
+            "content": ("执行未完成：达到步数上限（" + str(max_steps) + "）。\n"
+                        "原因：本轮在限定步数内未产出可交付的最终结果。\n"
+                        "已尝试：已执行 " + str(max_steps) + " 步。\n"
+                        "下一步：请缩小任务范围、提高 max_steps 后重试，或改为拆分任务。"),
+            "steps": max_steps, "history": used}
 
 
 # 写任务串行：避免多个写 run 并发改同一批文件；只读/聊天仍可并行
