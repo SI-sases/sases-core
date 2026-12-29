@@ -142,6 +142,27 @@ export function goBackSubpage() {
   if (previous) {
     const state = previous;
     previous = null;
+    const route = _routeForState(state);
+    const registered = route ? routeRegistry.get(route) : null;
+    if (registered) {
+      restoring = true;
+      try {
+        registered.opener((state.options && state.options.routeArgs) || {});
+      } finally {
+        restoring = false;
+      }
+      return;
+    }
+    const title = String(state.title || '');
+    if ((title === '设置' || title === 'Settings') && typeof window.openSettings === 'function') {
+      restoring = true;
+      try {
+        window.openSettings();
+      } finally {
+        restoring = false;
+      }
+      return;
+    }
     render(state);
     return;
   }
@@ -233,4 +254,5 @@ export function closeSubpage() {
 
 window.openSubpage = openSubpage;
 window.closeSubpage = closeSubpage;
+window.goBackSubpage = goBackSubpage;
 window.goBackSubpage = goBackSubpage;

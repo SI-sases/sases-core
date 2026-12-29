@@ -8,6 +8,25 @@ import { setNodeBundle, clearNodeIdentity, getNodeId, getNodeProfile, refreshNod
 // 注意：不要在这里 location.reload()。整页刷新会打断 openSettings 的 setTimeout 绑定、
 // 丢失当前所在 tab 与子页栈，且 me.js 的 initialized 缓存会让文案不更新。
 // 正确做法：setLang() 广播 langchange，由各模块监听后原地重绘。
+window.__sasesToggleFloating = function () {
+  const b = window.SASESNative;
+  if (!b || typeof b.requestFloatingOverlay !== 'function') {
+    alert('悬浮按钮仅在手机端可用');
+    return;
+  }
+  try {
+    if (b.isFloatingOverlayRunning && b.isFloatingOverlayRunning()) {
+      b.stopFloatingOverlay();
+      alert('悬浮按钮已关闭');
+    } else {
+      const started = b.requestFloatingOverlay();
+      alert(started ? '悬浮按钮已启动' : '已打开系统悬浮窗授权页，请授权后返回');
+    }
+  } catch (e) {
+    alert('悬浮按钮启动失败：' + (e && e.message ? e.message : e));
+  }
+};
+
 window.__sasesPickLang = function (lang) {
   if (lang === getLang()) {
     if (typeof window.closeSubpage === 'function') window.closeSubpage();
@@ -29,6 +48,7 @@ export function openSettings() {
       <div class="me-menu-item" id="set-node" onclick="window.openNodeIdentity && window.openNodeIdentity()"><span class="menu-label">${t('node_identity')}</span><span class="menu-value">${getNodeProfile() || t('node_not_set')}</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-cdk"><span class="menu-label">CDK 激活</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-mobile-control" onclick="window.openMobileControl && window.openMobileControl()"><span class="menu-label">手机控制</span><span class="menu-value" id="set-mobile-control-state">关闭</span><span class="menu-arrow">›</span></div>
+      <div class="me-menu-item" id="set-floating"><span class="menu-label">悬浮按钮</span><span class="menu-value">打开设置</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-remote-devices" onclick="window.openRemoteDevices && window.openRemoteDevices()"><span class="menu-label">远程设备</span><span class="menu-value" id="set-remote-devices-state">手机</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-restart"><span class="menu-label">${t('restart_service')}</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-about"><span class="menu-label">${t('about_sases')}</span><span class="menu-arrow">›</span></div>
@@ -48,6 +68,8 @@ export function openSettings() {
     document.getElementById('set-privacy').onclick = openPrivacySettings;
     document.getElementById('set-language').onclick = openLanguageSettings;
     document.getElementById('set-node').onclick = openNodeIdentity;
+    const _setFloating = document.getElementById('set-floating');
+    if (_setFloating) _setFloating.onclick = openFloatingOverlaySettings;
     const _cdk = document.getElementById('set-cdk');
     if (_cdk) _cdk.onclick = async () => {
       const code = prompt('输入 CDK');
@@ -692,6 +714,57 @@ async function _mcLoadControllers() {
   }
 }
 
+function openFloatingOverlaySettings() {
+  const bridge = _mcBridge();
+  const available = !!(bridge && typeof bridge.requestFloatingOverlay === 'function');
+  let running = false;
+  try {
+    running = !!(available && bridge.isFloatingOverlayRunning && bridge.isFloatingOverlayRunning());
+  } catch (e) {}
+  const contentHtml = `
+    <div class="mc-panel">
+      <div class="mc-card" id="set-floating-card">
+        <div class="mc-card-title">悬浮按钮</div>
+        <div class="mc-row mc-row-between">
+          <span class="mc-row-main">SASES 悬浮 logo</span>
+          <span class="mc-badge ${running ? 'mc-badge-ok' : 'mc-badge-off'}" id="set-floating-badge">${!available ? '不可用' : (running ? '开启' : '关闭')}</span>
+        </div>
+        <div class="mc-hint" id="set-floating-hint">需在系统设置中手动授权“显示在其他应用上层”；本页不会自动授权。悬浮按钮可拖动，轻点展开“打开/×”，× 关闭悬浮服务。</div>
+        <div class="mc-card-actions" style="margin-top:10px;">
+          <button class="mc-btn mc-btn-primary" id="set-floating-toggle" ${available ? '' : 'disabled'}>${running ? '关闭悬浮按钮' : '开启悬浮按钮'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+  window.openSubpage('悬浮按钮', contentHtml);
+  setTimeout(() => {
+    const btn = document.getElementById('set-floating-toggle');
+    const badge = document.getElementById('set-floating-badge');
+    if (btn) {
+      btn.onclick = () => {
+        const b = _mcBridge();
+        if (!b || typeof b.requestFloatingOverlay !== 'function') return;
+        try {
+          if (b.isFloatingOverlayRunning && b.isFloatingOverlayRunning()) {
+            b.stopFloatingOverlay();
+          } else {
+            b.requestFloatingOverlay();
+          }
+        } catch (e) {}
+        setTimeout(() => {
+          let on = false;
+          try { on = !!(b.isFloatingOverlayRunning && b.isFloatingOverlayRunning()); } catch (e) {}
+          if (badge) {
+            badge.textContent = on ? '开启' : '关闭';
+            badge.className = 'mc-badge ' + (on ? 'mc-badge-ok' : 'mc-badge-off');
+          }
+          btn.textContent = on ? '关闭悬浮按钮' : '开启悬浮按钮';
+        }, 500);
+      };
+    }
+  }, 0);
+}
+
 export function openMobileControl() {
   const acc = _mcReadAccessibilityStatus();
   const shot = _mcReadScreenshotStatus();
@@ -715,10 +788,29 @@ export function openMobileControl() {
   const historyHtml = st.history.length
     ? st.history.map((h) => `<div class="mc-row"><span class="mc-row-main">${_mcEsc(h.action || '')}</span><span class="mc-row-sub">${_mcEsc(h.time || '')}</span></div>`).join('')
     : (connected ? '<div class="mc-empty">暂无控制历史</div>' : _mcUnavailable());
+  const _ovBridge = _mcBridge();
+  const overlayAvailable = !!(_ovBridge && typeof _ovBridge.requestFloatingOverlay === 'function');
+  let overlayOn = false;
+  try {
+    overlayOn = !!(overlayAvailable && _ovBridge.isFloatingOverlayRunning &&
+      _ovBridge.isFloatingOverlayRunning());
+  } catch (e) {}
 
   const contentHtml = `
     <div class="mc-panel">
       ${_mcRenderBridgeCard(acc, shot)}
+
+      <div class="mc-card" id="mc-overlay-card">
+        <div class="mc-card-title">悬浮按钮</div>
+        <div class="mc-row mc-row-between">
+          <span class="mc-row-main">悬浮 SASES logo</span>
+          <span class="mc-badge ${overlayOn ? 'mc-badge-ok' : 'mc-badge-off'}" id="mc-overlay-badge">${overlayOn ? '开启' : (overlayAvailable ? '关闭' : '不可用')}</span>
+        </div>
+        <div class="mc-hint">需在系统设置中手动授权“显示在其他应用上层”；本页不会自动授权。悬浮按钮可拖动，点开显示打开/关闭。</div>
+        <div class="mc-card-actions" style="margin-top:8px;">
+          <button class="mc-btn mc-btn-primary" id="mc-overlay-toggle" ${overlayAvailable ? '' : 'disabled'}>${overlayOn ? '关闭悬浮按钮' : '开启悬浮按钮'}</button>
+        </div>
+      </div>
 
       <div class="mc-card">
         <div class="mc-card-title">总开关</div>
@@ -777,6 +869,21 @@ export function openMobileControl() {
     const controllerRefresh = document.getElementById('mc-controller-refresh');
     if (controllerRefresh) controllerRefresh.onclick = _mcLoadControllers;
     _mcLoadControllers();
+    const overlayBtn = document.getElementById('mc-overlay-toggle');
+    if (overlayBtn) {
+      overlayBtn.onclick = () => {
+        const bridge = _mcBridge();
+        if (!bridge || typeof bridge.requestFloatingOverlay !== 'function') return;
+        try {
+          if (bridge.isFloatingOverlayRunning && bridge.isFloatingOverlayRunning()) {
+            bridge.stopFloatingOverlay();
+          } else {
+            bridge.requestFloatingOverlay();
+          }
+        } catch (e) {}
+        setTimeout(openMobileControl, 400);
+      };
+    }
     const toggle = document.getElementById('mc-toggle');
     if (toggle && control.available) {
       toggle.onchange = () => {

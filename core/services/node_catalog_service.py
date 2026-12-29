@@ -54,7 +54,7 @@ OFFICIAL = (
     ("si.3d.import", "3D 导入", "3D 节点：导入 STL/OBJ"),
     ("si.3d.image", "3D 图片浮雕", "3D 节点：图片转 STL"),
     ("si.3d.transform", "3D 变换", "3D 节点：缩放/移动上游几何"),
-    ("si.3d.export", "3D 导出", "3D 节点：导出 STL/OBJ"),
+    ("si.3d.export", "3D 导出", "3D 节点：导出 STL/OBJ/GLB"),
     ("si.3d.render", "3D 渲染视频", "3D 节点：把上游几何渲染为 MP4"),
     ("si.music.audio.load", "音乐加载", "音乐节点：加载音乐音频文件"),
     ("si.music.audio.export", "音乐导出", "音乐节点：导出音乐音频文件"),

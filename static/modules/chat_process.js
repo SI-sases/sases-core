@@ -144,6 +144,14 @@
   }
 
   function _render(data) {
+    // When the SSE stream provides a per-turn process card, keep the old
+    // conversation-wide polling card out of the way instead of showing two
+    // copies of the same run in different places.
+    if (document.querySelector('.sases-turn-process')) {
+      const old = document.getElementById('chat-process-card');
+      if (old) old.style.display = 'none';
+      return;
+    }
     const card = _ensureCard();
     if (!card || !data || !data.root) {
       if (card) card.style.display = 'none';

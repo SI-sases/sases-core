@@ -344,6 +344,9 @@ export const api = {
 
   // 智维空间
   getWisdomSpaceNodes: () => request('/wisdom-space/nodes'),
+  getWisdomExplorers: () => request('/wisdom-space/explorers'),
+  getWisdomRecommendations: () => request('/wisdom-space/recommend'),
+  getWisdomUserSpace: (sasesId) => request('/wisdom-space/users/' + encodeURIComponent(sasesId)),
 
   // 群聊
   createGroup: (name) => request('/group/create', { method: 'POST', body: JSON.stringify({ name }) }),

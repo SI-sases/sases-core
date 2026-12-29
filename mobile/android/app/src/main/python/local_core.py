@@ -852,6 +852,36 @@ def login_user(username, password):
     return _issue_auth(user["id"], user.get("sases_id") or "")
 
 
+def _bind_hz(base_url, token):
+    configure_remote_hz(base_url, token, True)
+    try:
+        from java import jclass
+        context = jclass("android.app.ActivityThread").currentApplication()
+        if context is not None:
+            jclass("com.sases.mobile.LocalRuntime").bindHzAndStartBackground(
+                context, base_url, token)
+    except Exception:
+        pass
+
+
+def login_with_hub(username, password):
+    """Authenticate against HZ, keep a local session and bind the HZ source."""
+    from core.services import hub_auth_service
+    return hub_auth_service.login_with_hub(username, password, on_identity=_bind_hz)
+
+
+def register_with_hub(username, password, email=""):
+    """Create the HZ account, then create/bind the local session."""
+    from core.services import hub_auth_service
+    return hub_auth_service.register_with_hub(
+        username, password, email, on_identity=_bind_hz)
+
+
+def reset_password_with_hub(username, email, new_password):
+    from core.services import hub_auth_service
+    return hub_auth_service.reset_password_with_hub(username, email, new_password)
+
+
 def auth_from_token(token):
     if token in ("local", ""):
         return {"user": local_profile(), "user_id": _local_user}
@@ -940,7 +970,7 @@ def save_local_model(node_url, model_name, name=""):
             "node_url": node_url, "is_primary": True}
 
 
-def save_api_model(provider, api_key, model_name="", name=""):
+def save_api_model(provider, api_key, model_name="", name="", base_url=""):
     from core.db import db_cursor
     provider = str(provider or "").strip().lower()
     api_key = str(api_key or "").strip()
@@ -952,11 +982,11 @@ def save_api_model(provider, api_key, model_name="", name=""):
             "INSERT INTO model_configs(id,user_id,model_type,name,provider,api_key_encrypted,node_url,model_name) "
             "VALUES(?,?,?,?,?,?,?,?)",
             (mid, _local_user, "api", name or provider, provider,
-             _secure_encrypt(api_key), "", model_name or ""),
+             _secure_encrypt(api_key), str(base_url or "").strip(), model_name or ""),
         )
     _set_primary(mid)
     return {"id": mid, "name": name or provider, "provider": provider, "model_type": "api",
-            "model_name": model_name or "", "is_primary": True}
+            "model_name": model_name or "", "node_url": str(base_url or "").strip(), "is_primary": True}
 
 
 def update_model(model_id, fields):
@@ -2323,7 +2353,132 @@ def get_node_availability(node_uid):
     return _workspace.availability(node_uid)
 
 
-def chat_reply(conversation_id, content, agent_id="", create_if_missing=True):
+def _hz_chat_agent(token):
+    """Pick an actual HZ agent; HZ primary may be empty for older accounts."""
+    try:
+        primary = _message_hub_request("GET", "/agents/primary", token)
+        if primary.get("ok"):
+            pid = str(((primary.get("data") or {}).get("primary_agent_id")) or "")
+            if pid:
+                return pid
+        listing = _message_hub_request("GET", "/agents/list", token)
+        if listing.get("ok"):
+            agents = ((listing.get("data") or {}).get("agents") or [])
+            for a in agents:
+                if isinstance(a, dict) and str(a.get("type") or "") == "api" and not a.get("is_virtual"):
+                    return str(a.get("agent_id") or "")
+            for a in agents:
+                if isinstance(a, dict) and str(a.get("type") or "") == "api":
+                    return str(a.get("agent_id") or "")
+    except Exception:
+        pass
+    return "sases_assistant_48"
+
+
+def _hz_conversation_for(local_cid, token):
+    from core.db import db_cursor
+    # message_hub tables may be created lazily by the sync loop.
+    with db_cursor() as cur:
+        _message_hub_tables(cur)
+        row = cur.execute(
+            "SELECT hz_conversation_id FROM message_hub_conversation_links "
+            "WHERE local_conversation_id=?",
+            (int(local_cid),),
+        ).fetchone()
+    if row and row["hz_conversation_id"]:
+        return int(row["hz_conversation_id"])
+    # Let the existing hub sync create/map the conversation when possible.
+    try:
+        message_hub_sync_once()
+    except Exception:
+        pass
+    with db_cursor() as cur:
+        _message_hub_tables(cur)
+        row = cur.execute(
+            "SELECT hz_conversation_id FROM message_hub_conversation_links "
+            "WHERE local_conversation_id=?",
+            (int(local_cid),),
+        ).fetchone()
+    if row and row["hz_conversation_id"]:
+        return int(row["hz_conversation_id"])
+    # Last resort: create the HZ conversation and persist the link.
+    agent = _hz_chat_agent(token)
+    title = ""
+    with db_cursor() as cur:
+        cr = cur.execute("SELECT title FROM conversations WHERE id=?", (int(local_cid),)).fetchone()
+        title = str((cr["title"] if cr else "") or "本地会话")
+    created = _message_hub_request(
+        "POST", "/messages/conversations", token,
+        body={"agent_id": agent, "title": title},
+    )
+    if not created.get("ok"):
+        raise ValueError("HZ conversation create failed: " + str(created.get("error") or "")[:200])
+    cid = int(((created.get("data") or {}).get("conversation_id")) or 0)
+    if not cid:
+        raise ValueError("HZ conversation id missing")
+    with db_cursor(commit=True) as cur:
+        _message_hub_tables(cur)
+        cur.execute(
+            "INSERT INTO message_hub_conversation_links"
+            "(local_conversation_id,hz_conversation_id,client_uid,updated_at) "
+            "VALUES(?,?,?,?) ON CONFLICT(local_conversation_id) DO UPDATE SET "
+            "hz_conversation_id=excluded.hz_conversation_id,updated_at=excluded.updated_at",
+            (int(local_cid), cid, "mobile:local:%d" % int(local_cid), _now()),
+        )
+    return cid
+
+
+def _hz_chat_reply(local_cid, content, attachments=None):
+    base, token = _message_hub_source()
+    if not base or not token:
+        return None
+    hz_cid = _hz_conversation_for(local_cid, token)
+    agent = _hz_chat_agent(token)
+    result = _message_hub_request(
+        "POST", "/messages/send", token,
+        body={"conversation_id": int(hz_cid), "agent_id": agent,
+              "content": str(content or ""), "attachments": attachments or []},
+    )
+    if not result.get("ok"):
+        raise ValueError("HZ agent 调用失败：" + str(result.get("error") or "")[:300])
+    data = result.get("data") or {}
+    reply = str(data.get("assistant_reply") or "")
+    if not reply:
+        raise ValueError("HZ agent 未返回文本")
+    # Pull HZ user/assistant messages into the local conversation.
+    try:
+        message_hub_sync_once()
+    except Exception:
+        pass
+    return {"conversation_id": int(local_cid), "assistant_reply": reply,
+            "mode": "hz_agent", "model_called": True,
+            "hz_conversation_id": int(hz_cid), "run_id": data.get("run_id")}
+
+
+def hz_stream_chat(local_cid, content, attachments=None):
+    """Open the HZ SSE stream for a local conversation (caller relays bytes)."""
+    base, token = _message_hub_source()
+    if not base or not token:
+        return None
+    hz_cid = _hz_conversation_for(local_cid, token)
+    agent = _hz_chat_agent(token)
+    payload = {
+        "conversation_id": int(hz_cid),
+        "agent_id": agent,
+        "content": str(content or ""),
+        "attachments": attachments or [],
+    }
+    request = urllib.request.Request(
+        base + "/messages/stream",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
+                 "Accept": "text/event-stream"},
+        method="POST",
+    )
+    return urllib.request.urlopen(request, timeout=600)
+
+
+def chat_reply(conversation_id, content, agent_id="", create_if_missing=True, attachments=None):
     cid = int(conversation_id) if conversation_id else 0
     if not cid:
         if not create_if_missing:
@@ -2331,15 +2486,36 @@ def chat_reply(conversation_id, content, agent_id="", create_if_missing=True):
         cid = int(_conversations.create_conversation(_local_user, title="本地会话"))
     if get_messages(cid, 1, 0) is None:
         return None
-    add_message(cid, "user", content)
+    # HZ-bound phone chat uses the HZ full agent. Local one-shot chat remains
+    # the offline fallback only.
     try:
-        reply = asyncio.run(_chat.call_default_agent_chat(_local_user, str(content or "")))
+        if _message_hub_source()[0]:
+            return _hz_chat_reply(cid, content, attachments=attachments)
     except Exception as exc:
-        raise ValueError("模型调用失败：" + str(exc))
-    reply = str(reply or "")
-    add_message(cid, "assistant", reply)
-    return {"conversation_id": cid, "assistant_reply": reply, "mode": "local",
-            "model_called": True}
+        err = "模型调用失败：" + str(exc)[:400]
+        try:
+            add_message(cid, "assistant", err)
+        except Exception:
+            pass
+        return {"conversation_id": cid, "assistant_reply": err,
+                "mode": "hz_error", "model_called": False}
+    add_message(cid, "user", content, attachments or [])
+    # P0-3: do not silently downgrade HZ full-agent chat to the one-shot
+    # chat_reply path. Mobile local full SASES/agent_loop is P1-2; until then
+    # show a structured, visible failure instead of pretending it is a full run.
+    err = ("离线模式不可用：手机本地完整 agent_loop 尚未装配。\n"
+           "原因：当前手机端只有单次 chat_reply，不能满足完整工具执行和过程。\n"
+           "已尝试：HZ 完整聊天（当前不可用）。\n"
+           "下一步：连接 HZ 完整聊天，或等待 P1-2 手机本地完整 SASES。\n"
+           "错误码：E_OFFLINE_AGENT_UNAVAILABLE")
+    try:
+        add_message(cid, "assistant", err)
+    except Exception:
+        pass
+    return {"conversation_id": cid, "assistant_reply": err,
+            "mode": "offline_agent_unavailable", "model_called": False,
+            "error_code": "E_OFFLINE_AGENT_UNAVAILABLE",
+            "attempted": ["hz_agent"], "next": "connect_hz_or_p1_2"}
 
 
 # ---------------------------------------------------------------------------
@@ -2731,10 +2907,11 @@ def _message_hub_pull_remote(device_id):
                     attachments = _message_hub_attachments_out(attachments)
                 created_at = str(msg.get("created_at") or "") or _now()
                 cur.execute(
-                    "INSERT INTO messages(conversation_id,sender,content,attachments,msg_type,created_at) "
-                    "VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO messages(conversation_id,sender,content,attachments,msg_type,created_at,process_json) "
+                    "VALUES(?,?,?,?,?,?,?)",
                     (local_cid, sender, content,
-                     json.dumps(attachments, ensure_ascii=False), "standard", created_at),
+                     json.dumps(attachments, ensure_ascii=False), "standard", created_at,
+                     msg.get("process_json") or None),
                 )
                 local_mid = int(cur.lastrowid)
                 cur.execute(
@@ -2755,6 +2932,58 @@ def _message_hub_pull_remote(device_id):
     return stats
 
 
+def _message_hub_hydrate_process():
+    """Fetch process_json from HZ conversation messages for linked local rows.
+
+    The HZ message-hub export intentionally carries only transport fields; the
+    per-turn thinking/tool process is available from HZ conversation history.
+    """
+    from core.db import db_cursor
+    base, token = _message_hub_source()
+    if not base or not token:
+        return {"updated": 0}
+    updated = 0
+    try:
+        with db_cursor() as cur:
+            _message_hub_tables(cur)
+            hz_ids = [int(r["hz_conversation_id"]) for r in cur.execute(
+                "SELECT DISTINCT hz_conversation_id FROM message_hub_conversation_links "
+                "WHERE hz_conversation_id IS NOT NULL ORDER BY hz_conversation_id"
+            ).fetchall()]
+        for hz_cid in hz_ids:
+            result = _message_hub_request(
+                "GET", f"/messages/conversations/{hz_cid}/messages", token,
+                query="limit=200",
+            )
+            if not result.get("ok"):
+                continue
+            for m in ((result.get("data") or {}).get("messages") or []):
+                if not isinstance(m, dict):
+                    continue
+                proc = m.get("process_json")
+                if not proc:
+                    continue
+                if not isinstance(proc, str):
+                    proc = json.dumps(proc, ensure_ascii=False)
+                try:
+                    hz_mid = int(m.get("id") or 0)
+                except Exception:
+                    continue
+                if not hz_mid:
+                    continue
+                with db_cursor(commit=True) as cur:
+                    _message_hub_tables(cur)
+                    cur.execute(
+                        "UPDATE messages SET process_json=? WHERE id=("
+                        "SELECT local_message_id FROM message_hub_message_links WHERE hz_message_id=?)",
+                        (proc, hz_mid),
+                    )
+                    updated += max(0, int(cur.rowcount or 0))
+    except Exception:
+        pass
+    return {"updated": updated}
+
+
 def message_hub_sync_once():
     """One full sync round: push local, then pull HZ. Never raises."""
     base, token = _message_hub_source()
@@ -2766,8 +2995,9 @@ def message_hub_sync_once():
             device_id = str(state.get("device_id") or "")
             push_stats = _message_hub_push_local(device_id)
             pull_stats = _message_hub_pull_remote(device_id)
+            process_stats = _message_hub_hydrate_process()
             _message_hub_set_state(last_error="")
-            return {"ok": True, "push": push_stats, "pull": pull_stats}
+            return {"ok": True, "push": push_stats, "pull": pull_stats, "process": process_stats}
         except Exception as exc:
             try:
                 _message_hub_set_state(last_error=str(exc)[:500])

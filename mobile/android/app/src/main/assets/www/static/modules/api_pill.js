@@ -415,6 +415,7 @@
     var _steps = localStorage.getItem('sases_max_steps') || '8';
     var _mode = localStorage.getItem('sases_agent_mode') || 'auto';
     var _exec = localStorage.getItem('sases_exec_mode') || 'single';
+    var _delegation = localStorage.getItem('sases_delegation_policy') || 'auto';
     var _font = localStorage.getItem('sases_chat_font') || '15';
     var _theme = localStorage.getItem('sases_theme') || 'auto';
     var html = '<div class="sm-title">' + t('cp_advanced') + '</div>';
@@ -440,6 +441,10 @@
     html += '<label class="sm-item">' + t('cp_exec') + '<select class="sm-select" id="sm-exec">' +
       [['single', t('cp_single')], ['background', t('cp_background')], ['multi', t('cp_multi')]].map(function (v) {
         return '<option value="' + v[0] + '" ' + (_exec === v[0] ? 'selected' : '') + '>' + v[1] + '</option>';
+      }).join('') + '</select></label>';
+    html += '<label class="sm-item">协作方式<select class="sm-select" id="sm-delegation">' +
+      [['auto', '自动'], ['prefer_self', '主 AGI 自己处理'], ['allow_parallel', '允许并行子代理']].map(function (v) {
+        return '<option value="' + v[0] + '" ' + (_delegation === v[0] ? 'selected' : '') + '>' + v[1] + '</option>';
       }).join('') + '</select></label>';
     html += '<div class="sm-item" id="sm-capacity" style="color:#999;font-size:12px;">' + t('cp_concurrency_loading') + '</div>';
     m.innerHTML = html;
@@ -475,6 +480,22 @@
     var _execSel = document.getElementById('sm-exec');
     if (_execSel) _execSel.onchange = function () {
       try { localStorage.setItem('sases_exec_mode', _execSel.value); } catch (e) {}
+    };
+    var _delegationSel = document.getElementById('sm-delegation');
+    if (_delegationSel) _delegationSel.onchange = function () {
+      var v = _delegationSel.value;
+      try { localStorage.setItem('sases_delegation_policy', v); } catch (e) {}
+      var cid = (window.chatState || {}).conversationId;
+      if (cid) {
+        fetch('/messages/' + encodeURIComponent(cid) + '/delegation-policy', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ policy: v })
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (d) window.dispatchEvent(new CustomEvent('sases_delegation_policy', { detail: d }));
+        }).catch(function () {});
+      }
+      window.dispatchEvent(new Event('sases_context_changed'));
     };
     if (_fontSel) _fontSel.onchange = function () {
       try {

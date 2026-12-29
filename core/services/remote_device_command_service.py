@@ -67,13 +67,35 @@ def _ollama_chat(model: str, prompt: str) -> str:
     return str(content)
 
 
-def _execute_command(base: str, token: str, device_id: str, command: dict) -> None:
+def _run_local_agent(local_user_id: int, prompt: str) -> str:
+    """Execute an authorised desktop task through the local full SASES agent."""
+    from ..security import create_access_token
+    local_base = (os.environ.get("SASES_LOCAL_BASE") or "http://127.0.0.1:8001").rstrip("/")
+    token = create_access_token(int(local_user_id))
+    response = httpx.post(
+        local_base + "/messages/send",
+        headers={"Authorization": "Bearer " + token},
+        json={"content": str(prompt or "")},
+        trust_env=False, timeout=600,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"local agent -> {response.status_code}: {response.text[:300]}")
+    data = response.json() or {}
+    reply = str(data.get("assistant_reply") or data.get("markdown") or "")
+    if not reply:
+        raise RuntimeError("local agent returned empty reply")
+    return reply
+
+
+def _execute_command(base: str, token: str, device_id: str, command: dict,
+                     local_user_id: int = 0) -> None:
     content = str(command.get("content") or "")
     try:
         payload = json.loads(content)
     except Exception:
         return
-    if not isinstance(payload, dict) or payload.get("action") != "remote_model.chat":
+    action = str(payload.get("action") or "") if isinstance(payload, dict) else ""
+    if action not in ("remote_model.chat", "agent.task"):
         return
     command_id = int(command.get("id") or 0)
     if not command_id:
@@ -87,12 +109,16 @@ def _execute_command(base: str, token: str, device_id: str, command: dict) -> No
     if claimed.status_code != 200 or not (claimed.json() or {}).get("ok"):
         return
     try:
-        model = str(payload.get("model") or "")
-        if payload.get("messages") or payload.get("tools"):
-            message = _ollama_message(model, payload)
-            result = json.dumps(message, ensure_ascii=False)
+        if action == "agent.task":
+            prompt = str(payload.get("text") or payload.get("prompt") or "")
+            result = _run_local_agent(local_user_id, prompt)
         else:
-            result = _ollama_chat(model, str(payload.get("prompt") or ""))
+            model = str(payload.get("model") or "")
+            if payload.get("messages") or payload.get("tools"):
+                message = _ollama_message(model, payload)
+                result = json.dumps(message, ensure_ascii=False)
+            else:
+                result = _ollama_chat(model, str(payload.get("prompt") or ""))
         status = "completed"
     except Exception as exc:
         result = str(exc)[:4000]
@@ -131,7 +157,7 @@ def _poll_loop(local_user_id: int, state: dict) -> None:
             if response.status_code != 200:
                 continue
             for command in (response.json() or {}).get("commands") or []:
-                _execute_command(base, token, device_id, command)
+                _execute_command(base, token, device_id, command, local_user_id=local_user_id)
         except Exception:
             pass
 

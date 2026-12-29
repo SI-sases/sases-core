@@ -98,7 +98,60 @@ def _local_user_for_hub(identity: dict) -> tuple[int, bool]:
         return int(cur.lastrowid), True
 
 
-def login_with_hub(username: str, password: str) -> dict:
+def _hub_error_detail(resp, fallback: str) -> str:
+    try:
+        data = resp.json()
+        detail = data.get("detail") or data.get("error") or data.get("message")
+        if isinstance(detail, list):
+            detail = detail[0].get("msg") if detail and isinstance(detail[0], dict) else detail
+        return str(detail or fallback)[:180]
+    except Exception:
+        return fallback
+
+
+def register_with_hub(username: str, password: str, email: str = "",
+                      on_identity=None) -> dict:
+    username = (username or "").strip()
+    password = password or ""
+    email = (email or "").strip() or None
+    if not username or not password:
+        raise HubLoginError("username and password required", 400)
+    base = hub_url()
+    try:
+        resp = httpx.post(base + "/auth/register",
+                          json={"username": username, "password": password, "email": email},
+                          trust_env=False, timeout=20)
+    except httpx.HTTPError as exc:
+        raise HubLoginError("HZ registration unavailable: " + str(exc)[:120], 502) from exc
+    if resp.status_code != 200:
+        raise HubLoginError(_hub_error_detail(resp, "HZ registration rejected"), resp.status_code)
+    # HZ is the account authority; now create the local mapping/session.
+    return login_with_hub(username, password, on_identity=on_identity)
+
+
+def reset_password_with_hub(username: str, email: str, new_password: str) -> dict:
+    username = (username or "").strip()
+    email = (email or "").strip()
+    new_password = new_password or ""
+    if not username or not email or not new_password:
+        raise HubLoginError("username, email and new password required", 400)
+    base = hub_url()
+    try:
+        resp = httpx.post(base + "/auth/reset-password",
+                          json={"username": username, "email": email,
+                                "new_password": new_password},
+                          trust_env=False, timeout=20)
+    except httpx.HTTPError as exc:
+        raise HubLoginError("HZ password reset unavailable: " + str(exc)[:120], 502) from exc
+    if resp.status_code != 200:
+        raise HubLoginError(_hub_error_detail(resp, "HZ password reset failed"), resp.status_code)
+    try:
+        return resp.json()
+    except Exception:
+        return {"status": "ok", "message": "密码已重置，请用新密码登录"}
+
+
+def login_with_hub(username: str, password: str, on_identity=None) -> dict:
     username = (username or "").strip()
     if not username or not password:
         raise HubLoginError("username and password required", 400)
@@ -109,6 +162,11 @@ def login_with_hub(username: str, password: str) -> dict:
         row = cur.fetchone()
     if not row:
         raise HubLoginError("local account could not be created", 500)
+    if on_identity is not None:
+        try:
+            on_identity(hub_url(), identity['token'])
+        except Exception:
+            pass
 
     base_sync = None
     watcher = None
@@ -119,6 +177,7 @@ def login_with_hub(username: str, password: str) -> dict:
             watcher = hub_sync_service.start_watcher(
                 local_id, identity["token"], hub_url(),
                 previous_fingerprint=(base_sync or {}).get("fingerprint") if isinstance(base_sync, dict) else None,
+                device_id=str((base_sync or {}).get("device_id") or "") if isinstance(base_sync, dict) else "",
             )
             if isinstance(base_sync, dict) and base_sync.get("device_id"):
                 from . import remote_device_command_service

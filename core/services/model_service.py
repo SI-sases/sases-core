@@ -19,17 +19,20 @@ def generate_model_id(prefix: str) -> str:
     alphabet = string.ascii_lowercase + string.digits
     return f"{prefix}_{''.join(secrets.choice(alphabet) for _ in range(8))}"
 
-def create_api_key_model(user_id: int, name: str, provider: str, api_key: str, priority: int = 1):
-    """添加 API Key 类型的模型配置"""
+def create_api_key_model(user_id: int, name: str, provider: str, api_key: str, priority: int = 1,
+                         model_name: str = "", base_url: str = ""):
+    """添加 API Key 类型的模型配置；base_url 用于 custom/覆盖端点。"""
     encrypted = encrypt_api_key(api_key)
     model_id = generate_model_id("sases_api")
     with db_cursor(commit=True) as cur:
         _pkey = (provider or '').lower().strip()
         _caps = json.dumps(PROVIDER_CAPABILITIES.get(_pkey, DEFAULT_CAPABILITIES.copy()), ensure_ascii=False)
         cur.execute("""
-            INSERT INTO model_configs (id, user_id, model_type, name, provider, api_key_encrypted, capabilities)
-            VALUES (?, ?, 'api', ?, ?, ?, ?)
-        """, (model_id, user_id, name, provider, encrypted, _caps))
+            INSERT INTO model_configs (id, user_id, model_type, name, provider,
+                                       api_key_encrypted, node_url, model_name, capabilities)
+            VALUES (?, ?, 'api', ?, ?, ?, ?, ?, ?)
+        """, (model_id, user_id, name, provider, encrypted,
+              str(base_url or '').strip(), str(model_name or '').strip(), _caps))
     return model_id
 
 def create_local_model(user_id: int, name: str, node_url: str, model_name: str, capabilities: str = None):

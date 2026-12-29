@@ -148,7 +148,11 @@ function openAddApiKeyForm() {
       </div>
       <div class="me-menu-item">
         <span class="menu-label">${t('mm2_model_name')}</span>
-        <input type="text" id="api-model-name-input" class="inline-input" placeholder="gpt-4o / deepseek-chat / moonshot-v1-vision">
+        <input type="text" id="api-model-name-input" class="inline-input" placeholder="gpt-4o / deepseek-chat / qwen-plus / glm-4-flash / claude-sonnet-4-20250514">
+      </div>
+      <div class="me-menu-item">
+        <span class="menu-label">Base URL</span>
+        <input type="text" id="api-base-url-input" class="inline-input" placeholder="custom 必填，如 https://api.example.com/v1；其他 provider 可选覆盖">
       </div>
       <div class="me-menu-item">
         <span class="menu-label">${t('api_key')}</span>
@@ -173,13 +177,14 @@ function openAddApiKeyForm() {
       const name = document.getElementById('api-name-input').value.trim();
       let provider = document.getElementById('api-provider-input').value.trim();
       if (provider === 'custom') {
-        provider = document.getElementById('api-provider-custom-input').value.trim();
+        provider = document.getElementById('api-provider-custom-input').value.trim() || 'custom';
       }
       const api_key = document.getElementById('api-key-input').value.trim();
       const model_name = (document.getElementById('api-model-name-input').value || '').trim();
+      const base_url = (document.getElementById('api-base-url-input').value || '').trim();
       if (!name || !provider || !api_key) { alert(t('enter_all')); return; }
       try {
-        await api.addApiKey({ name, provider, api_key, model_name, priority: 1 });
+        await api.addApiKey({ name, provider, api_key, model_name, base_url, priority: 1 });
         alert(t('add_success'));
         // 上报新手引导动作：创建智能体（Day 2）
         if (typeof window.onboarding?.report === 'function') {

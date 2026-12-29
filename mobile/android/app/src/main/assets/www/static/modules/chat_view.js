@@ -188,6 +188,24 @@ export class ChatView {
     return row;
   }
 
+  // Host mode: let ChatView own the retry affordance while the classic page
+  // keeps ownership of the actual retry transport.
+  attachRetry(row, callback, label) {
+    const h = this.host;
+    if (!h || !row || typeof callback !== 'function') return false;
+    const bubble = row.querySelector ? row.querySelector('.message') : null;
+    if (!bubble) return false;
+    if (bubble.querySelector('.msg-quote.retry-btn')) return true;
+    const btn = _el('button', 'msg-quote retry-btn', label || '重试');
+    btn.type = 'button';
+    btn.onclick = (ev) => {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      callback();
+    };
+    bubble.appendChild(btn);
+    return true;
+  }
+
   // Replace the whole message list (e.g. restoring persisted history).
   setMessages(list) {
     const h = this.host;

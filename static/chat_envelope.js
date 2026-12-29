@@ -5,6 +5,7 @@
   function refs(v) {
     return list(v).filter(function (r) { return r && typeof r === "object"; }).slice(0, 20).map(function (r) {
       return { id: text(r.id, 200), type: text(r.type, 100), title: text(r.title, 300),
+        path: text(r.path, 1000), kind: text(r.kind, 50),
         config: r.config && typeof r.config === "object" ? r.config : {},
         result: text(r.result, 4000) };
     });

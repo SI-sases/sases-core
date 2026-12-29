@@ -118,6 +118,12 @@ def list_devices(user_id: int = Depends(get_current_user)):
     return {"devices": device_command_service.list_devices(user_id)}
 
 
+@router.delete("/{device_id}")
+def delete_device(device_id: str, user_id: int = Depends(get_current_user)):
+    return {"ok": device_command_service.delete_device(user_id, device_id),
+            "device_id": device_id}
+
+
 @router.post("/controllers")
 def register_controller(body: ControllerBody, user_id: int = Depends(get_current_user)):
     return device_command_service.register_controller(user_id, body.name)

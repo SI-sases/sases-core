@@ -226,7 +226,7 @@ async def send_message(
 , enabled_api_ids=None, enabled_tool_ids=None, enabled_skill_ids=None, enabled_mcp_ids=None, agent_mode=None,
       quote_content=None, permissions=None, force_strict=False, resume_run_id=None, references=None,
       subagent_agent_id=None, multi_agent=True, budget_tokens=0, timeout_seconds=0,
-      on_token=None):
+      on_token=None, on_thinking=None, on_event=None):
     print(f"[MSG_DEBUG] content={content!r} | mode={mode!r} | agent_id={agent_id!r} | msg_type={msg_type}")
     try:
         from ..continuation_service import is_continue as _is_cont, rewrite as _cont_rewrite
@@ -572,13 +572,24 @@ async def send_message(
                     mcp_ids=enabled_mcp_ids,
                     budget_tokens=budget_tokens,
                     timeout_seconds=timeout_seconds,
+                    on_token=on_token,
+                    on_thinking=on_thinking,
+                    on_event=on_event,
                 )
             _rt_reply = ((_rt.get("loop") or {}).get("content") or "").strip()
             print("[agent_runtime] completed run_id=" + str(_rt.get("run_id")) +
                   " status=" + str(_rt.get("status")) + " reply_len=" + str(len(_rt_reply)))
             if not _rt_reply:
                 # Do not fall through to the legacy supervisor; that creates a duplicate reply.
-                _rt_reply = "执行完成，但没有生成文本结果。"
+                _loop = _rt.get("loop") or {}
+                _status = str(_loop.get("status") or _rt.get("status") or "")
+                if _status in ("awaiting_user", "waiting_user"):
+                    _rt_reply = "已向你提问，请回答上方问题后继续。"
+                else:
+                    _rt_reply = ("未生成最终文本：本轮没有输出最终回答。\n"
+                                 "原因：模型/工具链执行结束但没有产出最终文本。\n"
+                                 "已尝试：完成本轮模型/工具调用。\n"
+                                 "下一步：可重试，或补充更明确的任务目标/上下文。")
             with db_cursor(commit=True) as _cur_rt:
                 _cur_rt.execute(
                     "INSERT INTO messages (conversation_id, sender, content, sender_agent_id, msg_type, attachments) VALUES (?, 'assistant', ?, ?, ?, ?)",
@@ -681,6 +692,8 @@ async def send_message(
                 budget_tokens=budget_tokens,
                 timeout_seconds=timeout_seconds,
                 on_token=on_token,
+                on_thinking=on_thinking,
+                on_event=on_event,
                 mcp_ids=enabled_mcp_ids,
             )
             _fr_s = _rs.get("loop") or {}

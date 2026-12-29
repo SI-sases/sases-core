@@ -33,6 +33,71 @@ export const chatState = {
 
 window.chatState = chatState;
 
+// DSH-style drag/drop: a dropped image/file becomes a pending attachment of
+// the current turn, shows a preview chip, and is uploaded by _sendMessageInner
+// together with the text. This binds once per app lifetime.
+let __sasesDropDepth = 0;
+function _sasesChatDropActive() {
+  const view = document.getElementById('view-chat-window');
+  if (!view || !document.getElementById('chat-input')) return false;
+  try { return window.getComputedStyle(view).display !== 'none'; } catch (e) { return view.style.display !== 'none'; }
+}
+function _sasesDropOverlay(show) {
+  let el = document.getElementById('sases-drop-overlay');
+  if (!el && show) {
+    el = document.createElement('div');
+    el.id = 'sases-drop-overlay';
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(37,99,235,.10);border:2px dashed #2563eb;color:#1d4ed8;font-size:18px;font-weight:600;pointer-events:none;text-align:center;';
+    el.textContent = '松开即可上传图片/文件到当前会话';
+    document.body.appendChild(el);
+  }
+  if (el) el.style.display = show ? 'flex' : 'none';
+}
+function _sasesQueueDroppedFiles(files) {
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return;
+  chatState.pendingAttachments = Array.isArray(chatState.pendingAttachments) ? chatState.pendingAttachments : [];
+  for (const f of list) {
+    const isImage = String(f.type || '').startsWith('image/');
+    chatState.pendingAttachments.push({
+      type: isImage ? 'image' : 'file',
+      file: f,
+      name: f.name || (isImage ? 'dropped-image.png' : 'dropped-file'),
+      size: f.size || 0
+    });
+  }
+  import('./chat_ui.js').then(m => {
+    if (m.renderAttachmentPreview) m.renderAttachmentPreview(chatState.pendingAttachments);
+  });
+}
+function _sasesBindDrop() {
+  if (window.__sasesDropBound) return;
+  window.__sasesDropBound = true;
+  const hasFiles = (e) => {
+    const dt = e.dataTransfer;
+    return !!(dt && Array.from(dt.types || []).indexOf('Files') >= 0);
+  };
+  document.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e) || !_sasesChatDropActive()) return;
+    e.preventDefault(); __sasesDropDepth++; _sasesDropOverlay(true);
+  });
+  document.addEventListener('dragover', (e) => {
+    if (!hasFiles(e) || !_sasesChatDropActive()) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; _sasesDropOverlay(true);
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (!_sasesChatDropActive()) return;
+    __sasesDropDepth = Math.max(0, __sasesDropDepth - 1);
+    if (!__sasesDropDepth) _sasesDropOverlay(false);
+  });
+  document.addEventListener('drop', (e) => {
+    if (!hasFiles(e) || !_sasesChatDropActive()) return;
+    e.preventDefault(); __sasesDropDepth = 0; _sasesDropOverlay(false);
+    _sasesQueueDroppedFiles(e.dataTransfer.files);
+  });
+}
+_sasesBindDrop();
+
 function renderPendingFileRefs() {
   const area = document.querySelector('.chat-input-area');
   let el = document.getElementById('file-ref-preview');
@@ -82,7 +147,8 @@ function handleSend() {
   const input = document.getElementById('chat-input');
   const text = input.value.trim();
   const hasAttach = window.chatState && Array.isArray(window.chatState.pendingAttachments) && window.chatState.pendingAttachments.length > 0;
-  if (!text && !hasAttach) return;
+  const hasRefs = window.chatState && (!!window.chatState.pendingQuote || (Array.isArray(window.chatState.pendingFileRefs) && window.chatState.pendingFileRefs.length > 0));
+  if (!text && !hasAttach && !hasRefs) return;
 
   if (chatState.mode === 'free') {
     // 执行 / Execute
@@ -338,6 +404,89 @@ async function streamSendMessage(payload, state) {
   const reader = resp.body.getReader();
   const dec = new TextDecoder();
   let buf = '', text = '', bubble = null, wrapper = null, finalData = null;
+  let thinkingText = '', toolEvents = [], processEl = null;
+
+  function ensureTurnProcess() {
+    if (processEl) return processEl;
+    const msgs = document.getElementById('chat-messages');
+    if (!msgs) return null;
+    const oldGlobal = document.getElementById('chat-process-card');
+    if (oldGlobal) oldGlobal.style.display = 'none';
+    processEl = document.createElement('div');
+    processEl.className = 'sases-turn-process';
+    processEl.style.cssText = 'margin:6px 12px 4px 56px;max-width:min(860px,calc(100% - 80px));' +
+      'font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#555;';
+    const details = document.createElement('details');
+    details.open = false;
+    details.style.cssText = 'border:1px solid #e5e7eb;border-radius:10px;background:#f7f8fa;padding:6px 9px;';
+    const summary = document.createElement('summary');
+    summary.className = 'sp-summary';
+    summary.style.cssText = 'cursor:pointer;color:#6b7280;';
+    summary.textContent = '过程 · 执行中';
+    const body = document.createElement('div');
+    body.className = 'sp-body';
+    body.style.cssText = 'margin-top:5px;border-top:1px solid #e9ebef;padding-top:5px;';
+    const think = document.createElement('div');
+    think.className = 'sp-thinking';
+    think.style.cssText = 'display:none;margin-bottom:5px;color:#374151;white-space:pre-wrap;line-height:1.5;';
+    const tools = document.createElement('div');
+    tools.className = 'sp-tools';
+    body.appendChild(think);
+    body.appendChild(tools);
+    details.appendChild(summary);
+    details.appendChild(body);
+    processEl.appendChild(details);
+    if (wrapper && wrapper.parentNode) wrapper.parentNode.insertBefore(processEl, wrapper);
+    else msgs.appendChild(processEl);
+    msgs.scrollTop = msgs.scrollHeight;
+    details._partEl = processEl;
+    return processEl;
+  }
+
+  function paintTurnProcess(statusText) {
+    if (!processEl) return;
+    const summary = processEl.querySelector('.sp-summary');
+    const think = processEl.querySelector('.sp-thinking');
+    const tools = processEl.querySelector('.sp-tools');
+    if (summary) {
+      summary.textContent = '过程 · ' + statusText +
+        (thinkingText ? ' · 思考 ' + thinkingText.length + ' 字' : '') +
+        (toolEvents.length ? ' · 工具 ' + toolEvents.length : '');
+    }
+    if (think) {
+      if (thinkingText) {
+        think.style.display = '';
+        think.textContent = '思考\n' + thinkingText;
+      } else {
+        think.style.display = 'none';
+        think.textContent = '';
+      }
+    }
+    if (tools) {
+      tools.innerHTML = '';
+      toolEvents.forEach(function (ev) {
+        const row = document.createElement('div');
+        row.style.cssText = 'padding:2px 0;color:#4b5563;';
+        const name = String((ev && ev.tool) || (ev && ev.name) || 'tool');
+        const ok = ev && ev.ok === false ? ' · 失败' : '';
+        const step = ev && ev.step ? ' · 第 ' + ev.step + ' 步' : '';
+        const detail = ev && ev.text ? String(ev.text).replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+        row.textContent = '工具 · ' + name + step + ok + (detail ? ' · ' + detail : '');
+        tools.appendChild(row);
+      });
+    }
+    const msgs = document.getElementById('chat-messages');
+    if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function ensureAnswerBubble() {
+    if (bubble) return;
+    appendMessage('assistant', ' ', 'AI', null, new Date().toISOString(), true, state);
+    const msgs = document.getElementById('chat-messages');
+    wrapper = msgs ? msgs.lastElementChild : null;
+    bubble = wrapper ? wrapper.children[1] : null;
+  }
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -350,21 +499,37 @@ async function streamSendMessage(payload, state) {
       if (!line) continue;
       let ev;
       try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
-      if (ev.type === 'token') {
-        if (!bubble) {
-          appendMessage('assistant', ' ', 'AI', null, new Date().toISOString(), true, state);
-          const msgs = document.getElementById('chat-messages');
-          wrapper = msgs ? msgs.lastElementChild : null;
-          bubble = wrapper ? wrapper.children[1] : null;
-        }
+      if (ev.type === 'thinking') {
+        ensureTurnProcess();
+        thinkingText += String(ev.text || '');
+        paintTurnProcess('执行中');
+      } else if (ev.type === 'tool') {
+        ensureTurnProcess();
+        toolEvents.push(ev.data || ev);
+        paintTurnProcess('执行中');
+      } else if (ev.type === 'token') {
+        ensureAnswerBubble();
         text += ev.text;
         if (bubble) bubble.textContent = text;
+        if (processEl) paintTurnProcess('执行中');
+      } else if (ev.type === 'ask_user') {
+        try {
+          var _qd = Object.assign({}, ev.data || ev);
+          if (state && state.conversationId) _qd.conversation_id = state.conversationId;
+          window.dispatchEvent(new CustomEvent('sases_ask_user', { detail: _qd }));
+        } catch (e) {}
       } else if (ev.type === 'final') {
         finalData = ev.data || ev;
       } else if (ev.type === 'error') {
         throw new Error(ev.error || 'stream error');
       }
     }
+  }
+  if (processEl) {
+    paintTurnProcess('完成');
+  }
+  if (bubble && !text && finalData && finalData.assistant_reply) {
+    text = String(finalData.assistant_reply || '');
   }
   if (bubble) {
     try { bubble.innerHTML = renderMarkdown(text); } catch (e) { bubble.textContent = text; }
@@ -631,16 +796,16 @@ async function _sendMessageInner() {
       }
     }
     _uploadedAttachments = uploaded;
-    chatState.pendingAttachments = [];
-    if (typeof window.__sasesClearAttachment === 'function') window.__sasesClearAttachment();
   }
 
   let text = input.value.trim();
-  if (!text && !_uploadedAttachments.length) {
+  const _hasRefs = !!(chatState.pendingQuote || (chatState.pendingFileRefs || []).length);
+  if (!text && !_uploadedAttachments.length && !_hasRefs) {
     updateSendButtonVisibility();
     return;
   }
   if (!text && _uploadedAttachments.length) text = '[附件]';
+  if (!text && _hasRefs) text = '[引用]';
 
   if (/^(重试|再试一次|换方案)$/.test(text) && window.__sasesLastFailedText) {
     const _retryText = window.__sasesLastFailedText;
@@ -839,11 +1004,6 @@ async function _sendMessageInner() {
       });
     const _refs = (_q ? [{ id: (_qm && _qm.messageId) || '', type: 'text', title: _q }] : []).concat(_fileRefs);
     const _sendText = _q ? ('[[QUOTE|' + (_qm.messageId || '') + '|' + (_qm.sender || '') + ']]' + _q + '[[/QUOTE]]\n' + text) : text;
-    if (_q) {
-      chatState.pendingQuote = null;
-      chatState.pendingQuoteMeta = null;
-      try { hideQuoteBar(); } catch (e) {}
-    }
     const _env = (window.ChatEnvelope && window.ChatEnvelope.normalize)
       ? window.ChatEnvelope.normalize({ role: 'user', content: _sendText, agent_id: chatState.agentId })
       : { content: _sendText, agent_id: chatState.agentId };
@@ -900,6 +1060,10 @@ async function _sendMessageInner() {
       chatState.pendingFileRefs = [];
       renderPendingFileRefs();
     }
+    if (chatState.pendingAttachments && chatState.pendingAttachments.length) {
+      chatState.pendingAttachments = [];
+      if (typeof window.__sasesClearAttachment === 'function') window.__sasesClearAttachment();
+    }
 
     if (!chatState.conversationId) {
       chatState.conversationId = data.conversation_id;
@@ -952,7 +1116,7 @@ async function _sendMessageInner() {
       input.value = text;
       window.__sasesPlanBypass = true;
       Promise.resolve(sendMessage()).finally(() => { window.__sasesPlanBypass = false; });
-    });
+    }, undefined, err && (err.message || err.detail || String(err)));
   } finally {
     clearInterval(_progressTimer);
     if (!_workingFailed && _workingCard) _workingCard.done();
@@ -984,7 +1148,8 @@ function updateSendButtonVisibility() {
   if(!input||!sendBtn||!plusBtn) return;
   const hasText=input.value.trim().length>0;
   const hasAttach=window.chatState&&Array.isArray(window.chatState.pendingAttachments)&&window.chatState.pendingAttachments.length>0;
-  if(hasText||hasAttach){sendBtn.style.display='block';plusBtn.style.display='none';}
+  const hasRefs=window.chatState&&(!!window.chatState.pendingQuote||(Array.isArray(window.chatState.pendingFileRefs)&&window.chatState.pendingFileRefs.length>0));
+  if(hasText||hasAttach||hasRefs){sendBtn.style.display='block';plusBtn.style.display='none';}
   else{sendBtn.style.display='none';plusBtn.style.display='block';}
 }
 
@@ -1421,7 +1586,7 @@ async function loadMessages(conversationId, force = false) {
         window.__sasesSenderAvatars = window.__sasesSenderAvatars || {};
         window.__sasesSenderAvatars[msg.sender_name] = msg.sender_avatar_url;
       }
-      appendMessage(msg.sender, msg.content, msg.sender_name, msg.id, msg.created_at, false, chatState);
+      appendMessage(msg.sender, msg.content, msg.sender_name, msg.id, msg.created_at, false, chatState, msg.msg_type, msg.attachments, msg.references, msg.process_json);
     });
     chatState._bulkLoading = false;
     chatState.offset = messages.length;
@@ -1464,7 +1629,7 @@ async function handleScroll() {
         const prevScrollHeight = container.scrollHeight;
         for (let i = olderMessages.length - 1; i >= 0; i--) {
           const msg = olderMessages[i];
-          const wrapper = createMessageElement(msg.sender, msg.content, msg.sender_name, msg.id, msg.created_at, false, true, chatState, msg.msg_type, msg.attachments, msg.references);
+          const wrapper = createMessageElement(msg.sender, msg.content, msg.sender_name, msg.id, msg.created_at, false, true, chatState, msg.msg_type, msg.attachments, msg.references, msg.process_json);
           container.insertBefore(wrapper, container.firstChild);
         }
         container.scrollTop = container.scrollHeight - prevScrollHeight;

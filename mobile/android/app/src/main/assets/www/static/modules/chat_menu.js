@@ -326,11 +326,13 @@ export function showQuoteBar(text, chatState) {
     bar.querySelector('.quote-close').addEventListener('click', () => {
       chatState.pendingQuote = null;
       hideQuoteBar();
+      try { window.updateSendButtonVisibility && window.updateSendButtonVisibility(); } catch (e) {}
     });
   }
   const _short = String(text || '').replace(/\s+/g, ' ').trim();
   bar.querySelector('.quote-text').textContent = _short.length > 90 ? _short.slice(0, 90) + '…' : _short;
   bar.style.display = 'flex';
+  try { window.updateSendButtonVisibility && window.updateSendButtonVisibility(); } catch (e) {}
 }
 
 export function hideQuoteBar() {

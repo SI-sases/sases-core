@@ -44,6 +44,10 @@ async def answer_question(question_id: int, body: AnswerBody, user_id: int = Dep
             raise HTTPException(status_code=404, detail="conversation not found")
 
     agent_question_service.answer(question_id, body.answer)
+    if q.get("tool_call_id") and q.get("run_id"):
+        asyncio.create_task(execution_gateway.resume_after_ask(
+            q["run_id"], q["tool_call_id"], body.answer))
+        return {"status": "ok", "resumed": True}
     if cid < 0:
         try:
             gid = -cid

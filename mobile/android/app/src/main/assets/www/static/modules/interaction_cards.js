@@ -51,10 +51,14 @@ function _friendlyError(text) {
   return "这次没成功，已记录，可以回复“重试”或“换方案”。";
 }
 
-export function showFailureCard(text, onRetry, onDismiss) {
+export function showFailureCard(text, onRetry, onDismiss, errorDetail) {
+  const _err = String(errorDetail || '').slice(0, 600).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
   const box = _card(`
     <div style="font-weight:600;font-size:14px;color:#ff3b30;margin-bottom:6px;">${t('failure_title')}</div>
     <div style="font-size:13px;color:#4b5563;">${String(text || '').slice(0, 240)}</div>
+    ${_err ? `<div style="font-size:12px;color:#b45309;margin-top:6px;word-break:break-word;">错误：${_err}</div>` : ''}
     <div style="font-size:12px;color:#6b7280;margin-top:8px;">回复“重试”继续，或说“换方案”。</div>`);
   return box;
 }

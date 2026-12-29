@@ -107,6 +107,33 @@ public final class LocalRuntime {
     }
 
     /**
+     * Bind an HZ login obtained in the local primary mode, persist the token
+     * for the native foreground service and apply the same HZ connection to
+     * the local Python runtime. Mirrors MainActivity.startBackground().
+     */
+    public static void bindHzAndStartBackground(Context context, String baseUrl, String token) {
+        if (baseUrl == null || token == null) return;
+        final String url = baseUrl.trim().replaceAll("/+$", "");
+        final String tok = token.trim();
+        if (url.isEmpty() || tok.isEmpty()) return;
+        final Context app = context.getApplicationContext();
+        SharedPreferences prefs = app.getSharedPreferences(BACKGROUND_PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putString("token", tok).putString("base_url", url).apply();
+        applyHz(app, url, tok);
+        try {
+            Intent service = new Intent(app, SasesBackgroundService.class);
+            if (Build.VERSION.SDK_INT >= 26) {
+                app.startForegroundService(service);
+            } else {
+                app.startService(service);
+            }
+            Log.i(TAG, "background service requested from local HZ login");
+        } catch (Throwable exc) {
+            Log.e(TAG, "background service start failed", exc);
+        }
+    }
+
+    /**
      * Restore HZ binding from the existing background-service preferences.
      * Used when the local full mode starts before the remote HZ UI has been
      * opened in this app version. Caller must have started the local runtime.
@@ -171,6 +198,7 @@ public final class LocalRuntime {
      */
     public static void clearHz(Context context) {
         final Context app = context.getApplicationContext();
+        app.getSharedPreferences(BACKGROUND_PREFS, Context.MODE_PRIVATE).edit().remove("token").apply();
         new Thread(() -> {
             if (!ensureStarted(app)) return;
             try {

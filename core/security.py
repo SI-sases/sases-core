@@ -92,6 +92,10 @@ def normalize_provider(provider: str) -> str:
         return "openai"
     elif p in ("claude", "anthropic"):
         return "claude"
+    elif p in ("qwen", "dashscope", "aliyun", "alibaba", "qwenai"):
+        return "qwen"
+    elif p in ("zhipu", "zhipuai", "bigmodel", "glm"):
+        return "zhipu"
     else:
         return p
 

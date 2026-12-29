@@ -95,7 +95,7 @@ export function appendWorkMessage(role, content, senderName = null) {
 }
 
 // ========== 普通消息元素创建 ==========
-export function createMessageElement(role, content, senderName, messageId, timeIso, isPending = false, skipTimeTag = false, chatState = null, msg_type = 'standard', attachments = null, references = null) {
+export function createMessageElement(role, content, senderName, messageId, timeIso, isPending = false, skipTimeTag = false, chatState = null, msg_type = 'standard', attachments = null, references = null, process_json = null) {
   if (isProtocolMessage(content)) {
     const empty = document.createElement('div');
     empty.style.display = 'none';
@@ -229,7 +229,7 @@ export function createMessageElement(role, content, senderName, messageId, timeI
   }
 
   // Mixed attachments + text in one user turn (DSH-style content parts).
-  if (Array.isArray(attachments) && attachments.length && msg_type === 'standard') {
+  if (Array.isArray(attachments) && attachments.length && msg_type === 'standard' && role === 'user') {
     if (content === '[附件]') bubble.textContent = '';
     const attWrap = document.createElement('div');
     attWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
@@ -259,6 +259,53 @@ export function createMessageElement(role, content, senderName, messageId, timeI
     if (attWrap.childNodes.length) bubble.appendChild(attWrap);
   }
 
+  // Persisted per-turn process for reload/history. Live streams use the
+  // separate sases-turn-process element created by chat.js.
+  if (role === 'assistant' && process_json) {
+    try {
+      let _proc = typeof process_json === 'string' ? JSON.parse(process_json) : process_json;
+      if (_proc && typeof _proc === 'object') {
+        const _think = String(_proc.thinking || '');
+        const _tools = Array.isArray(_proc.tools) ? _proc.tools : [];
+        if (_think || _tools.length) {
+          const _wrap = document.createElement('div');
+          _wrap.className = 'sases-turn-process sases-persisted-process';
+          _wrap.style.cssText = 'margin:0 0 8px 0;font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#555;';
+          const _details = document.createElement('details');
+          _details.open = false;
+          _details.style.cssText = 'border:1px solid #e5e7eb;border-radius:8px;background:#f7f8fa;padding:5px 8px;';
+          const _summary = document.createElement('summary');
+          _summary.style.cssText = 'cursor:pointer;color:#6b7280;';
+          _summary.textContent = '过程 · 完成' +
+            (_think ? ' · 思考 ' + _think.length + ' 字' : '') +
+            (_tools.length ? ' · 工具 ' + _tools.length : '');
+          const _body = document.createElement('div');
+          _body.style.cssText = 'margin-top:4px;border-top:1px solid #e9ebef;padding-top:4px;';
+          if (_think) {
+            const _t = document.createElement('div');
+            _t.style.cssText = 'white-space:pre-wrap;line-height:1.45;color:#374151;';
+            _t.textContent = '思考\n' + _think;
+            _body.appendChild(_t);
+          }
+          _tools.forEach(function (ev) {
+            const _row = document.createElement('div');
+            _row.style.cssText = 'padding:1px 0;color:#4b5563;';
+            const _name = String((ev && ev.tool) || (ev && ev.name) || 'tool');
+            const _ok = ev && ev.ok === false ? ' · 失败' : '';
+            const _step = ev && ev.step ? ' · 第 ' + ev.step + ' 步' : '';
+            const _detail = ev && ev.text ? String(ev.text).replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+            _row.textContent = '工具 · ' + _name + _step + _ok + (_detail ? ' · ' + _detail : '');
+            _body.appendChild(_row);
+          });
+          _details.appendChild(_summary);
+          _details.appendChild(_body);
+          _wrap.appendChild(_details);
+          bubble.insertBefore(_wrap, bubble.firstChild);
+        }
+      }
+    } catch (e) {}
+  }
+
   if (role === 'user') {
     wrapper.appendChild(bubble);
     wrapper.appendChild(avatar);
@@ -281,7 +328,7 @@ export function createMessageElement(role, content, senderName, messageId, timeI
 }
 
 // ========== 消息插入与时间标签 ==========
-export function appendMessage(role, content, senderName = null, messageId = null, timeIso = null, isPending = false, chatState = null, msg_type = 'standard', attachments = null, references = null) {
+export function appendMessage(role, content, senderName = null, messageId = null, timeIso = null, isPending = false, chatState = null, msg_type = 'standard', attachments = null, references = null, process_json = null) {
   if (typeof role !== 'string' || !role) return null;
   if (typeof content !== 'string' || !content) return null;
   if (isProtocolMessage(content)) return null;
@@ -294,7 +341,7 @@ export function appendMessage(role, content, senderName = null, messageId = null
     insertTimeTag(timeIso, chatState);
   }
 
-  const wrapper = createMessageElement(role, content, senderName, messageId, timeIso, isPending, false, chatState, msg_type, attachments, references);
+  const wrapper = createMessageElement(role, content, senderName, messageId, timeIso, isPending, false, chatState, msg_type, attachments, references, process_json);
   messages.appendChild(wrapper);
   if (!chatState || !chatState._bulkLoading) messages.scrollTop = messages.scrollHeight;
 

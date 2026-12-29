@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import struct
+import json
 import subprocess
 import time
 import uuid
@@ -34,6 +35,55 @@ def _obj_from_triangles(triangles: list) -> bytes:
     lines.extend("v %.6f %.6f %.6f" % v for v in verts)
     lines.extend("f %d %d %d" % (f[0], f[1], f[2]) for f in faces)
     return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def _glb_from_triangles(triangles: list) -> bytes:
+    positions = []
+    normals = []
+    for tri in triangles:
+        if len(tri) != 3:
+            continue
+        a, b, c = [(float(v[0]), float(v[1]), float(v[2])) for v in tri]
+        ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+        vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+        length = (nx * nx + ny * ny + nz * nz) ** 0.5 or 1.0
+        normal = (nx / length, ny / length, nz / length)
+        for point in (a, b, c):
+            positions.extend(point)
+            normals.extend(normal)
+    if not positions:
+        raise ValueError("GLB export requires triangles")
+    count = len(positions) // 3
+    pos_bytes = struct.pack("<%df" % len(positions), *positions)
+    nrm_bytes = struct.pack("<%df" % len(normals), *normals)
+    bin_len = len(pos_bytes) + len(nrm_bytes)
+    gltf = {
+        "asset": {"version": "2.0", "generator": "SASES GLB exporter"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "mode": 4}]}],
+        "buffers": [{"byteLength": bin_len}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": len(pos_bytes), "target": 34962},
+            {"buffer": 0, "byteOffset": len(pos_bytes), "byteLength": len(nrm_bytes), "target": 34962},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": count, "type": "VEC3",
+             "min": [min(positions[0::3]), min(positions[1::3]), min(positions[2::3])],
+             "max": [max(positions[0::3]), max(positions[1::3]), max(positions[2::3])]},
+            {"bufferView": 1, "componentType": 5126, "count": count, "type": "VEC3"},
+        ],
+    }
+    json_bytes = json.dumps(gltf, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    json_bytes += b" " * ((4 - len(json_bytes) % 4) % 4)
+    bin_bytes = (pos_bytes + nrm_bytes)
+    bin_bytes += b"\x00" * ((4 - len(bin_bytes) % 4) % 4)
+    total = 12 + 8 + len(json_bytes) + 8 + len(bin_bytes)
+    return (struct.pack("<III", 0x46546C67, 2, total)
+            + struct.pack("<II", len(json_bytes), 0x4E4F534A) + json_bytes
+            + struct.pack("<II", len(bin_bytes), 0x004E4942) + bin_bytes)
 
 
 def box_stl(width: float = 20, depth: float = 20, height: float = 20) -> bytes:
@@ -314,8 +364,8 @@ def run_node(ntype: str, cfg: dict, inputs: list | None = None) -> dict:
         if not src or not Path(src).is_file():
             raise ValueError("si.3d.export requires an upstream geometry result")
         fmt = str(cfg.get("format") or "stl").lower()
-        if fmt not in ("stl", "obj"):
-            raise ValueError("si.3d.export format must be stl or obj")
+        if fmt not in ("stl", "obj", "glb"):
+            raise ValueError("si.3d.export format must be stl, obj or glb")
         src_path = Path(src)
         if fmt == "stl" and src_path.suffix.lower() != ".stl":
             raise ValueError("STL export requires an STL upstream")
@@ -327,6 +377,13 @@ def run_node(ntype: str, cfg: dict, inputs: list | None = None) -> dict:
             else:
                 triangles = _stl_triangles(src_path)
                 path.write_bytes(_obj_from_triangles(triangles))
+        elif fmt == "glb":
+            if src_path.suffix.lower() == ".glb":
+                path.write_bytes(src_path.read_bytes())
+            elif src_path.suffix.lower() == ".obj":
+                path.write_bytes(_glb_from_triangles(_obj_triangles(src_path)))
+            else:
+                path.write_bytes(_glb_from_triangles(_stl_triangles(src_path)))
         else:
             path.write_bytes(src_path.read_bytes())
         return {"output": str(path), "url": "/artifacts/" + path.name, "format": fmt,

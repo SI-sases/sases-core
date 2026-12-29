@@ -8,7 +8,6 @@ export async function login(username, password) {
   if (!token) {
     throw new Error(t('auth_missing_token_login'));
   }
-  const _dlBtn = document.getElementById('download-client-btn'); if(_dlBtn) _dlBtn.style.display='none';
   localStorage.setItem('sases_token', token);
   localStorage.setItem('sases_username', username);
   localStorage.setItem('sases_user_id', data.user_id);
@@ -22,7 +21,6 @@ export async function register(username, password) {
   if (!token) {
     throw new Error(t('auth_missing_token_register'));
   }
-  const _dlBtn = document.getElementById('download-client-btn'); if(_dlBtn) _dlBtn.style.display='none';
   localStorage.setItem('sases_token', token);
   localStorage.setItem('sases_username', username);
   localStorage.setItem('sases_user_id', data.user_id);
@@ -35,7 +33,6 @@ export function isLoggedIn() {
 }
 
 export function logout() {
-  const _dlBtn2 = document.getElementById('download-client-btn'); if(_dlBtn2) _dlBtn2.style.display='flex';
   try {
     if (window.SASESNative && typeof window.SASESNative.stopBackground === 'function') {
       window.SASESNative.stopBackground();

@@ -48,7 +48,16 @@ def _finish(run_id, conversation_id, supervisor_id, status, content, source):
         pass
     text = str(content or "").strip()
     if not text:
-        text = "✅ 已完成" if status == "completed" else "⚠️ 任务未完成：" + str(status)
+        if status in ("waiting_user", "awaiting_user"):
+            text = "⏸ 等待你回答问题后继续；问题卡已显示，回答后同一任务会继续。"
+        elif status == "awaiting_approval":
+            text = "⏸ 等待你审批后继续；审批通过后同一任务会继续。"
+        elif status == "completed":
+            text = "✅ 已完成"
+        else:
+            text = ("⚠️ 任务未完成：" + str(status) +
+                    "\n原因：本轮没有生成最终文本或执行被中止。\n"
+                    "下一步：检查执行日志、重试或补充任务目标。")
     if os.getenv("SASES_MEMORY_WRITE", "1") == "1" and status == "completed":
         _min_chars = int(os.getenv("SASES_MEMORY_MIN_CHARS", "20"))
         if len(text) >= _min_chars:
@@ -180,6 +189,46 @@ async def run_a2a(run_id):
         "waiting_user" if res.get("status") in ("awaiting_approval", "awaiting_user") else "failed")
     _finish(run_id, run["conversation_id"], run["supervisor_id"], status,
             res.get("content") or "", "a2a")
+    return {"ok": status == "completed", "status": status, "content": res.get("content")}
+
+
+async def resume_after_ask(run_id, tool_call_id, answer_text):
+    """ask_user_question tool: feed the answer back as the tool result and resume."""
+    run = _get_run(run_id)
+    if not run:
+        return {"ok": False, "error": "run not found"}
+    source = "a2a"
+    try:
+        if int(run["conversation_id"]) < 0:
+            source = "group"
+        else:
+            with db_cursor() as cur:
+                cur.execute("SELECT is_friend_chat FROM conversations WHERE id=?", (run["conversation_id"],))
+                r = cur.fetchone()
+            if not r or not r["is_friend_chat"]:
+                source = "schedule"
+    except Exception:
+        pass
+    with db_cursor(commit=True) as cur:
+        cur.execute("UPDATE supervisor_runs SET status='running', finished_at=NULL WHERE id=?", (run_id,))
+    try:
+        from . import agent_memory, agent_loop
+        cid = int(run["conversation_id"])
+        text = str(answer_text or "")
+        if agent_memory.replace_tool_result(cid, tool_call_id, text) == 0:
+            agent_memory.append(cid, "tool", text, tool_call_id=tool_call_id)
+        res = await agent_loop.run(
+            run["user_id"], cid, run["goal"], max_steps=80, run_id=run_id,
+            mode="strict", resume=True,
+        )
+    except Exception as e:
+        _finish(run_id, run["conversation_id"], run["supervisor_id"], "failed",
+                "继续执行失败：" + str(e), source)
+        return {"ok": False, "error": str(e)}
+    status = "completed" if res.get("status") == "ok" else (
+        "waiting_user" if res.get("status") in ("awaiting_approval", "awaiting_user") else "failed")
+    _finish(run_id, run["conversation_id"], run["supervisor_id"], status,
+            res.get("content") or "", source)
     return {"ok": status == "completed", "status": status, "content": res.get("content")}
 
 

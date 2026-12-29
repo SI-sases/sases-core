@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -27,9 +28,10 @@ import android.widget.TextView;
  */
 public class LocalFullActivity extends Activity {
     private static final String TAG = "SASES_LOCAL_FULL";
-    private static final String BOOT_URL = "http://127.0.0.1:8765/local_app.html";
+    private static final String BOOT_URL = "http://127.0.0.1:8765/static/app.html";
     private TextView status;
     private SasesSelfUpdate selfUpdate;
+    private WebView webView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -94,7 +96,7 @@ public class LocalFullActivity extends Activity {
     }
 
     private void showWebView() {
-        WebView webView = new WebView(this);
+        webView = new WebView(this);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -116,6 +118,12 @@ public class LocalFullActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 Log.i(TAG, "PAGE_FINISHED " + url);
+                view.postDelayed(() -> view.evaluateJavascript(
+                        "(function(){return JSON.stringify({native:typeof window.SASESNative,"
+                        + "toggle:typeof window.__sasesToggleFloating,"
+                        + "scripts:Array.from(document.scripts).map(function(s){return s.src;})"
+                        + ".filter(function(s){return s.indexOf('app.min')>=0;})});})()",
+                        value -> Log.i(TAG, "BRIDGE_STATE " + value)), 1500);
             }
 
             @Override
@@ -132,9 +140,42 @@ public class LocalFullActivity extends Activity {
         webView.loadUrl(BOOT_URL);
     }
 
+    @Override
+    public void onBackPressed() {
+        if (webView != null) {
+            if (webView.canGoBack()) {
+                webView.goBack();
+                return;
+            }
+            webView.evaluateJavascript(
+                    "(function(){try{return !!(window.__sasesHandleBack&&window.__sasesHandleBack());}catch(e){return false;}})()",
+                    value -> {
+                        if (value == null || !value.contains("true")) {
+                            dispatchSuperBack();
+                        }
+                    });
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void dispatchSuperBack() {
+        super.onBackPressed();
+    }
+
     public class NativeBridge extends SasesMobileControlBridge {
         public NativeBridge() {
             super(LocalFullActivity.this);
+        }
+
+        @JavascriptInterface
+        public String encryptLocalSecret(String value) {
+            return SecureStore.encrypt(value);
+        }
+
+        @JavascriptInterface
+        public String decryptLocalSecret(String value) {
+            return SecureStore.decrypt(value);
         }
 
         @JavascriptInterface
@@ -144,6 +185,46 @@ public class LocalFullActivity extends Activity {
                 remote.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                 startActivity(remote);
             });
+        }
+
+        @JavascriptInterface
+        public boolean requestFloatingOverlay() {
+            Log.i("SASES_OVERLAY", "LocalFull requestFloatingOverlay can="
+                    + Settings.canDrawOverlays(LocalFullActivity.this));
+            runOnUiThread(() -> android.widget.Toast.makeText(
+                    LocalFullActivity.this, "悬浮按钮请求已收到", android.widget.Toast.LENGTH_SHORT).show());
+            if (Settings.canDrawOverlays(LocalFullActivity.this)) {
+                try {
+                    Intent service = new Intent(LocalFullActivity.this, SasesFloatingOverlayService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+                    else startService(service);
+                    return true;
+                } catch (Exception e) {
+                    Log.e("SASES_OVERLAY", "LocalFull startOverlayService failed", e);
+                    return false;
+                }
+            }
+            try {
+                Intent settings = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(settings);
+            } catch (Exception ignored) {
+            }
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean stopFloatingOverlay() {
+            LocalFullActivity.this.stopService(new Intent(
+                    LocalFullActivity.this, SasesFloatingOverlayService.class));
+            getSharedPreferences("sases_overlay", MODE_PRIVATE)
+                    .edit().putBoolean("running", false).apply();
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean isFloatingOverlayRunning() {
+            return SasesFloatingOverlayService.isRunning();
         }
 
         @JavascriptInterface

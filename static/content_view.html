@@ -194,6 +194,25 @@ function bindModelView(canvas) {
 }
 
 async function renderModelItem(item) {
+  if (/\.(glb|gltf)$/i.test(String(item.name || '')) || /\.(glb|gltf)(\?|$)/i.test(String(item.url || ''))) {
+    try {
+      await import('/static/vendor/model-viewer.min.js');
+      const mv = document.createElement('model-viewer');
+      mv.setAttribute('src', item.url);
+      mv.setAttribute('camera-controls', '');
+      mv.setAttribute('auto-rotate', '');
+      mv.setAttribute('shadow-intensity', '1');
+      mv.setAttribute('alt', String(item.name || '3D model'));
+      mv.style.cssText = 'width:min(1100px,94vw);height:min(82vh,760px);background:#080d18;border:1px solid #1e2634;border-radius:8px;';
+      mv.addEventListener('error', function () {
+        stage.innerHTML = '<div class="cv-fallback">3D 模型预览失败：GLB/GLTF 无法读取<br>可以使用下方“下载”保存原始文件。</div>';
+      });
+      stage.replaceChildren(mv);
+    } catch (e) {
+      stage.innerHTML = '<div class="cv-fallback">3D 模型预览失败：' + String(e && e.message || e) + '<br>可以使用下方“下载”保存原始文件。</div>';
+    }
+    return;
+  }
   const canvas = document.createElement('canvas');
   canvas.id = 'cv-model';
   canvas.width = 900;
@@ -246,6 +265,7 @@ async function downloadBundle() {
 function viewerFor(item) {
   const name = String(item.name || '').toLowerCase();
   if (name.endsWith('.vcd')) return 'vcd';
+  if (item.kind === 'document' && /\.(docx|pptx|xlsx)$/.test(name)) return 'document';
   if (item.viewer) return item.viewer;
   if (['video', 'image', 'audio', 'model'].indexOf(item.kind) >= 0) return item.kind;
   if (name.endsWith('.pdf')) return 'pdf';
@@ -458,6 +478,22 @@ async function renderTextViewer(item) {
   stage.appendChild(pre);
 }
 
+async function renderDocumentViewer(item) {
+  let token = '';
+  try {
+    const u = new URL(item.url, location.href);
+    token = u.searchParams.get('token') || '';
+  } catch (e) { token = ''; }
+  const r = await fetch('/node-workspace/preview/' + encodeURIComponent(nodeUid) + '/' + encodeURIComponent(item.id) + '?token=' + encodeURIComponent(token));
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  const text = (data && (data.text != null ? data.text : (data.content != null ? data.content : ''))) || '';
+  const pre = document.createElement('pre');
+  pre.className = 'cv-text';
+  pre.textContent = String(text);
+  stage.appendChild(pre);
+}
+
 function renderPdfViewer(item) {
   const frame = document.createElement('iframe');
   frame.className = 'cv-pdf';
@@ -488,14 +524,15 @@ const VIEWERS = {
     stage.appendChild(a);
   },
   model: async function (item) {
-    if (/\.(stl|obj)$/i.test(String(item.name || ''))) {
+    if (/\.(stl|obj|glb|gltf)$/i.test(String(item.name || ''))) {
       await renderModelItem(item);
     } else {
-      stage.innerHTML = '<div class="cv-fallback">当前内容页支持 STL / OBJ 交互预览。<br>该 3D 文件可以使用下方“下载”保存。</div>';
+      stage.innerHTML = '<div class="cv-fallback">当前内容页支持 STL / OBJ / GLB / GLTF 交互预览。<br>该 3D 文件可以使用下方“下载”保存。</div>';
     }
   },
   text: renderTextViewer,
   pdf: renderPdfViewer,
+  document: renderDocumentViewer,
   vcd: renderVcdViewer,
   download: renderDownloadViewer,
 };
@@ -548,7 +585,27 @@ async function boot() {
     await renderItem(primary);
     renderThumbs(items, primary && primary.id);
   } catch (e) {
-    stage.innerHTML = '<div id="cv-empty">内容加载失败：' + String(e && e.message || e) + '</div>';
+    const status = Number(e && e.status) || 0;
+    const box = document.createElement('div');
+    box.className = 'cv-fallback';
+    if (status === 403) {
+      box.textContent = '该节点需要购买授权，购买后再打开。请返回智维空间 → 节点市场购买该节点。';
+      const back = document.createElement('button');
+      back.className = 'cv-btn';
+      back.type = 'button';
+      back.textContent = '返回智维空间';
+      back.style.marginTop = '12px';
+      back.onclick = function () { if (window.opener) window.close(); else location.href = '/static/app.html'; };
+      box.appendChild(document.createElement('br'));
+      box.appendChild(back);
+    } else if (status === 404) {
+      box.textContent = '该节点未发布或内容不可用。';
+    } else if (status === 410) {
+      box.textContent = '该节点内容图不可用；请重新发布后再打开。';
+    } else {
+      box.textContent = '内容加载失败：' + String(e && e.message || e);
+    }
+    stage.replaceChildren(box);
   }
 }
 

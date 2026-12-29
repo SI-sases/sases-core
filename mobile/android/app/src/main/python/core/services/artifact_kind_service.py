@@ -68,6 +68,20 @@ MIME_BY_EXT = {
     ".sasespack": "application/zip",
 }
 
+KIND_PRESENTATION = {
+    "image": "image", "video": "video", "audio": "audio", "model": "3d",
+    "cad": "download", "game": "download", "eda": "download",
+    "document": "document", "code": "code", "midi": "download",
+    "archive": "download",
+}
+
+KIND_RUNTIME = {
+    "image": "browser-media", "video": "browser-media", "audio": "browser-media",
+    "model": "webgl", "document": "text", "code": "text",
+    "game": "download", "cad": "download", "eda": "download",
+    "midi": "browser-media", "archive": "download",
+}
+
 KIND_MIME = {
     "image": "image/jpeg", "video": "video/mp4", "audio": "audio/mpeg",
     "model": "model/stl", "cad": "application/octet-stream", "game": "application/octet-stream",
@@ -88,6 +102,27 @@ def mime_for(path: str, kind: str = "") -> str:
     ext = Path(str(path or "")).suffix.lower()
     return MIME_BY_EXT.get(ext) or KIND_MIME.get(kind, "application/octet-stream")
 
+
+def presentation_for(kind: str, viewer: str = "") -> str:
+    """Presentation contract consumed by Wisdom/content_view, not a file type."""
+    if viewer == "model" or kind == "model":
+        return "3d"
+    if viewer == "text":
+        return "code" if kind == "code" else "document"
+    if viewer == "vcd":
+        return "waveform"
+    return KIND_PRESENTATION.get(kind, "download")
+
+
+def runtime_for(kind: str, viewer: str = "") -> str:
+    """Declared consumer runtime; not an arbitrary code execution permission."""
+    if viewer == "model" or kind == "model":
+        return "webgl"
+    if viewer == "vcd":
+        return "waveform"
+    if viewer == "text":
+        return "text"
+    return KIND_RUNTIME.get(kind, "download")
 
 def viewer_for(path: str, kind: str = "") -> str:
     kind = kind or kind_for(path)

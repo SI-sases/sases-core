@@ -14,14 +14,14 @@
           </div>
 <div id="form-login" class="login-form active">
             <h2 class="login-title" id="login-title">SASES</h2>
-            <p class="login-subtitle" id="login-subtitle">登录你的账号 / Sign in to your account</p>
+            <p class="login-subtitle" id="login-subtitle">账号登录 / Sign in</p>
             <input type="text" id="login-username" class="login-input" placeholder="用户名 / Username" autocomplete="username">
             <input type="password" id="login-password" class="login-input" placeholder="密码 / Password" autocomplete="current-password">
             <button id="login-btn" class="login-btn">登录 / Login</button>
-            <div class="agreement-row" style="justify-content:space-between"><label style="font-size:13px;color:#666"><input type="checkbox" id="remember-login" checked> 保持登录</label></div>
+            <div class="agreement-row" style="justify-content:space-between"><label style="font-size:13px;color:#666"><input type="checkbox" id="remember-login" checked> 记住密码</label></div>
             <div class="agreement-row">
               <input type="checkbox" id="agree-checkbox">
-              <label for="agree-checkbox" class="agreement-text" id="agreement-text">我已阅读并同意 <a href="#" id="user-agreement-link">用户协议</a> 和 <a href="#" id="privacy-policy-link">隐私政策</a></label>
+              <label for="agree-checkbox" class="agreement-text" id="agreement-text">我已阅读并同意 <a href="/static/agreement.html" target="_blank" rel="noopener" id="user-agreement-link">用户协议</a> 和 <a href="/static/privacy.html" target="_blank" rel="noopener" id="privacy-policy-link">隐私政策</a></label>
             </div>
             <div class="login-links">
               <a href="#" id="go-register">注册新账号 / Sign Up</a>
@@ -62,21 +62,54 @@
   var p=document.getElementById('login-password');
   var agree=document.getElementById('agree-checkbox');
   var remember=document.getElementById('remember-login');
+  try{
+    if(localStorage.getItem('sases_token')==='local'||localStorage.getItem('sases_sas_id')==='local'){
+      ['sases_token','sases_user_id','sases_username','sases_sas_id'].forEach(function(k){localStorage.removeItem(k);});
+    }
+    var savedName=localStorage.getItem('sases_saved_username')||localStorage.getItem('sases_username')||'';
+    if(savedName==='local'){localStorage.removeItem('sases_username');localStorage.removeItem('sases_saved_username');savedName='';}
+    if(savedName&&!u.value)u.value=savedName;
+    var savedCipher=localStorage.getItem('sases_saved_password')||'';
+    if(savedCipher&&window.SASESNative&&typeof window.SASESNative.decryptLocalSecret==='function'){
+      var savedPlain=window.SASESNative.decryptLocalSecret(savedCipher)||'';
+      if(savedPlain&&!p.value){p.value=savedPlain;if(remember)remember.checked=true;}
+    }
+  }catch(e){}
   var status=document.createElement('div'); status.style.cssText='color:#ff9500;text-align:center;margin-top:8px;font-size:13px';
   btn.parentNode.insertBefore(status,btn.nextSibling);
   btn.addEventListener('click',async function(){
     if(agree && !agree.checked){status.textContent='请先同意用户协议';return;}
     status.textContent='登录中...';
+    async function post(path){
+      var rr=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u.value.trim(),password:p.value})});
+      var dd=await rr.json().catch(function(){return {};});
+      return {ok:rr.ok,data:dd};
+    }
     try{
-      var r=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u.value.trim(),password:p.value})});
-      var d=await r.json();
-      if(!r.ok){status.textContent=d.error||d.message||'登录失败';return;}
-      var store=(remember && remember.checked)?localStorage:sessionStorage;
+      var res;
+      try{res=await post('/auth/hz-login');}catch(ehz){res={ok:false,data:{}};}
+      if(!res.ok){try{var localRes=await post('/auth/login');if(localRes.ok)res=localRes;}catch(elocal){}}
+      if(!res.ok){status.textContent=res.data.error||res.data.message||res.data.detail||'登录失败';return;}
+      var d=res.data;
+      // Session persistence is separate from "remember password": a WeChat-
+      // style app must reopen the current session after the WebView/process is
+      // recreated. The checkbox only controls saved credentials below.
+      var store=localStorage;
       store.setItem('sases_token',d.access_token);
       store.setItem('sases_username',d.username||u.value.trim());
       store.setItem('sases_user_id',d.user_id||'');
       store.setItem('sases_sas_id',d.sases_id||'');
-      if(store===sessionStorage){localStorage.removeItem('sases_token');localStorage.removeItem('sases_username');localStorage.removeItem('sases_user_id');localStorage.removeItem('sases_sas_id');}
+      try{
+        if(remember&&remember.checked){
+          localStorage.setItem('sases_saved_username',d.username||u.value.trim());
+          if(window.SASESNative&&typeof window.SASESNative.encryptLocalSecret==='function'){
+            var savedCipher=window.SASESNative.encryptLocalSecret(p.value)||'';
+            if(savedCipher)localStorage.setItem('sases_saved_password',savedCipher);
+          }
+        }else{
+          localStorage.removeItem('sases_saved_password');localStorage.removeItem('sases_saved_username');
+        }
+      }catch(e){}
       var mobile=/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||window.innerWidth<900;
       location.href = '/static/app.html';
     }catch(e){status.textContent='网络错误: '+e.message;}
@@ -114,7 +147,7 @@ var __ib=document.getElementById('install-btn');if(__ib)__ib.onclick=async funct
     if(!username||!password){alert('请输入用户名和密码');return;}
     if(password!==password2){alert('两次密码不一致');return;}
     try{
-      var r=await fetch('/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,password:password,email:email||null})});
+      var r=await fetch('/auth/hz-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,password:password,email:email||null})});
       var d=await r.json().catch(function(){return {};});
       if(!r.ok){var err=d.error||d.message||(Array.isArray(d.detail)?(d.detail[0]&&d.detail[0].msg):d.detail)||'注册失败';alert(err);return;}
       localStorage.setItem('sases_token',d.access_token);
@@ -132,7 +165,7 @@ var __ib=document.getElementById('install-btn');if(__ib)__ib.onclick=async funct
     var newPassword=document.getElementById('reset-password').value||'';
     if(!username||!email||!newPassword){alert('请填写全部字段');return;}
     try{
-      var r=await fetch('/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,email:email,new_password:newPassword})});
+      var r=await fetch('/auth/hz-reset-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,email:email,new_password:newPassword})});
       var d=await r.json().catch(function(){return {};});
       if(!r.ok){var err=d.error||d.message||(Array.isArray(d.detail)?(d.detail[0]&&d.detail[0].msg):d.detail)||'重置失败';alert(err);return;}
       alert(d.message||'密码已重置');show('login');
@@ -143,16 +176,16 @@ var __ib=document.getElementById('install-btn');if(__ib)__ib.onclick=async funct
 <script>
 (function(){
   var en={
-    loginSubtitle:'Sign in to your account',loginUser:'Username',loginPass:'Password',loginBtn:'Login',
-    goRegister:'Sign Up',forgot:'Forgot Password',remember:'Keep me signed in',
-    agree:'I have read and agree to <a href="#" id="user-agreement-link">User Agreement</a> and <a href="#" id="privacy-policy-link">Privacy Policy</a>',
+    loginSubtitle:'Sign in',loginUser:'Username',loginPass:'Password',loginBtn:'Login',
+    goRegister:'Sign Up',forgot:'Forgot Password',remember:'Remember password',
+    agree:'I have read and agree to <a href="/static/agreement.html" target="_blank" rel="noopener" id="user-agreement-link">User Agreement</a> and <a href="/static/privacy.html" target="_blank" rel="noopener" id="privacy-policy-link">Privacy Policy</a>',
     regSubtitle:'Create Account',regUser:'Username (3-20 chars, letters/digits/underscore)',regPass:'Password (8-32 chars, letters and digits)',regPass2:'Confirm Password',regEmail:'Email (optional)',regSubmit:'Sign Up',regBack:'← Back to Login',
     resetSubtitle:'Reset Password',resetUser:'Username',resetEmail:'Registered Email',resetPass:'New Password (8-32 chars)',resetSubmit:'Reset Password',resetBack:'← Back to Login'
   };
   var zh={
-    loginSubtitle:'登录你的账号',loginUser:'用户名',loginPass:'密码',loginBtn:'登录',
-    goRegister:'注册新账号',forgot:'找回密码',remember:'保持登录',
-    agree:'我已阅读并同意 <a href="#" id="user-agreement-link">用户协议</a> 和 <a href="#" id="privacy-policy-link">隐私政策</a>',
+    loginSubtitle:'账号登录',loginUser:'用户名',loginPass:'密码',loginBtn:'登录',
+    goRegister:'注册新账号',forgot:'找回密码',remember:'记住密码',
+    agree:'我已阅读并同意 <a href="/static/agreement.html" target="_blank" rel="noopener" id="user-agreement-link">用户协议</a> 和 <a href="/static/privacy.html" target="_blank" rel="noopener" id="privacy-policy-link">隐私政策</a>',
     regSubtitle:'创建新账号',regUser:'用户名（3-20位，字母/数字/下划线）',regPass:'密码（8-32位，必须含字母和数字）',regPass2:'确认密码',regEmail:'邮箱（选填）',regSubmit:'注册',regBack:'← 返回登录',
     resetSubtitle:'重置密码',resetUser:'用户名',resetEmail:'注册邮箱',resetPass:'新密码（8-32位）',resetSubmit:'重置密码',resetBack:'← 返回登录'
   };
@@ -172,26 +205,6 @@ var __ib=document.getElementById('install-btn');if(__ib)__ib.onclick=async funct
   document.querySelectorAll('.lang-btn').forEach(function(b){b.addEventListener('click',function(){apply(b.dataset.lang);});});
   var saved='zh'; try{saved=localStorage.getItem('sases_login_lang')||'zh';}catch(e){}
   if(saved==='en')apply('en');
-})();
-</script>
-<script>
-(function(){
-  var localRuntime = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '8765';
-  if (!localRuntime) return;
-  var box = document.querySelector('.login-box');
-  if (!box) return;
-  var wrap = document.createElement('div');
-  wrap.style.cssText = 'margin-top:14px;text-align:center;';
-  wrap.innerHTML = '<button id="local-mode-continue" class="login-btn" style="background:#f3f4f6;color:#1f2937;border:1px solid #d1d5db;">进入本地模式 / Continue Locally</button>';
-  box.appendChild(wrap);
-  var btn = document.getElementById('local-mode-continue');
-  if (btn) btn.onclick = function(){
-    localStorage.setItem('sases_token','local');
-    localStorage.setItem('sases_user_id','1');
-    localStorage.setItem('sases_username','local');
-    localStorage.setItem('sases_sas_id','local');
-    location.href = '/static/app.html';
-  };
 })();
 </script>
 </body></html>

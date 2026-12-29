@@ -48,6 +48,11 @@ class PublishBody(BaseModel):
     stake_credits: float = 0.0
     price: float = 0.0
     idempotency_key: str = ""
+    cover_url: str = ""
+
+
+class CoverBody(BaseModel):
+    cover_url: str = ""
 
 
 class InvokeBody(BaseModel):
@@ -108,7 +113,17 @@ async def media(node_uid: str, media_id: str, token: str = ""):
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="media not found") from exc
     return FileResponse(str(path), media_type=mime)
-
+@router.get("/preview/{node_uid}/{media_id}")
+async def preview(node_uid: str, media_id: str, token: str = ""):
+    try:
+        reader_sases_id = node_workspace_service.verify_media_token(token, node_uid, media_id)
+        return node_workspace_service.preview_media(reader_sases_id, node_uid, media_id)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="media not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 @router.get("/public-content/{node_uid}")
 async def public_content(node_uid: str):
@@ -125,7 +140,9 @@ async def content(node_uid: str, user_id: int = Depends(_user)):
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except KeyError as exc:
-        raise HTTPException(status_code=409, detail="content unavailable on this node") from exc
+        if "manifest not found" in str(exc):
+            raise HTTPException(status_code=404, detail="node not published or content unavailable") from exc
+        raise HTTPException(status_code=410, detail="content graph unavailable") from exc
 
 
 @router.get("/manifests/{node_uid}")
@@ -217,7 +234,18 @@ async def publish_graph(graph_uid: str, body: PublishBody | None = None, user_id
             sid, graph_uid, g.get("graph") or {}, g.get("name") or "", int(g.get("version") or 1),
             (body.visibility if body else "public"), (body.allowed_callers if body else []),
             (body.node_kind if body else "user"), (body.stake_credits if body else 0.0),
-            (body.price if body else 0.0), (body.idempotency_key if body else ""))
+            (body.price if body else 0.0), (body.idempotency_key if body else ""),
+            cover_url=(body.cover_url if body else ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/graphs/{graph_uid}/cover")
+async def set_cover(graph_uid: str, body: CoverBody, user_id: int = Depends(_user)):
+    try:
+        return node_workspace_service.set_cover(_sid(user_id), graph_uid, body.cover_url)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -17,6 +17,8 @@ class AddApiKeyRequest(BaseModel):
     provider: str
     api_key: str
     priority: int = 1
+    model_name: str = ""
+    base_url: str = ""
 
 class AddLocalModelRequest(BaseModel):
     name: str
@@ -35,6 +37,7 @@ class UpdateModelRequest(BaseModel):
     api_key: Optional[str] = None
     node_url: Optional[str] = None
     model_name: Optional[str] = None
+    base_url: Optional[str] = None
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     token = credentials.credentials
@@ -59,7 +62,9 @@ async def add_api_key(body: AddApiKeyRequest, user_id: int = Depends(get_current
         name=body.name,
         provider=body.provider,
         api_key=body.api_key,
-        priority=body.priority
+        priority=body.priority,
+        model_name=body.model_name,
+        base_url=body.base_url,
     )
     return {"model_id": model_id, "name": body.name, "provider": body.provider}
 
@@ -117,7 +122,7 @@ async def update_model(model_id: str, body: UpdateModelRequest, user_id: int = D
     ok = model_service.update_model(
         user_id=user_id, model_id=model_id,
         name=body.name, provider=body.provider, api_key=body.api_key,
-        node_url=body.node_url, model_name=body.model_name,
+        node_url=body.node_url or body.base_url, model_name=body.model_name,
     )
     if not ok:
         raise HTTPException(status_code=404, detail="model not found or nothing to update")

@@ -711,11 +711,17 @@ public class SasesBackgroundService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, SERVICE_CHANNEL)
                 : new Notification.Builder(this);
+        Intent overlayIntent = new Intent(this, MainActivity.class);
+        overlayIntent.putExtra("show_overlay", true);
+        overlayIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent overlayPending = PendingIntent.getActivity(this, 9203, overlayIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return builder
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("SASES")
                 .setContentText("后台消息与远程控制服务运行中")
                 .setContentIntent(pending)
+                .addAction(android.R.drawable.ic_menu_view, "悬浮按钮", overlayPending)
                 .setOngoing(true)
                 .build();
     }

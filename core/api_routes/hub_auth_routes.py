@@ -13,6 +13,34 @@ class HubLoginRequest(BaseModel):
     password: str
 
 
+class HubRegisterRequest(BaseModel):
+    username: str
+    password: str
+    email: str = ""
+
+
+class HubResetRequest(BaseModel):
+    username: str
+    email: str
+    new_password: str
+
+
+@router.post("/auth/hz-register")
+def register_with_hub(body: HubRegisterRequest):
+    try:
+        return hub_auth_service.register_with_hub(body.username, body.password, body.email)
+    except hub_auth_service.HubLoginError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.post("/auth/hz-reset-password")
+def reset_password_with_hub(body: HubResetRequest):
+    try:
+        return hub_auth_service.reset_password_with_hub(body.username, body.email, body.new_password)
+    except hub_auth_service.HubLoginError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
 @router.post("/auth/hz-login")
 def login_with_hub(body: HubLoginRequest):
     try:

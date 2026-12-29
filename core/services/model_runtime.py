@@ -11,6 +11,31 @@ from ..db import db_cursor
 from ..security import decrypt_api_key, normalize_provider
 
 
+def provider_endpoint(provider, cfg):
+    """Resolve an API model endpoint.  A custom base_url is stored in node_url."""
+    p = normalize_provider(provider)
+    override = str(cfg.get("node_url") or "").strip().rstrip("/")
+    base = override if override.startswith(("http://", "https://")) else {
+        "deepseek": "https://api.deepseek.com/v1",
+        "moonshot": "https://api.moonshot.cn/v1",
+        "openai": "https://api.openai.com/v1",
+        "qwen": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "zhipu": "https://open.bigmodel.cn/api/paas/v4",
+        "claude": "https://api.anthropic.com/v1",
+    }.get(p)
+    model = str(cfg.get("model_name") or "").strip() or {
+        "deepseek": "deepseek-chat",
+        "moonshot": "moonshot-v1-8k",
+        "openai": "gpt-3.5-turbo",
+        "qwen": "qwen-plus",
+        "zhipu": "glm-4-flash",
+        "claude": "claude-3-5-sonnet-latest",
+    }.get(p, "")
+    if not base or not model:
+        return None
+    return p, base, model
+
+
 def resolve(user_id, agent_id):
     if not agent_id:
         return None
@@ -56,6 +81,10 @@ def resolve(user_id, agent_id):
                 _client._sases_local_options = {"num_ctx": _num_ctx}
             except Exception:
                 pass
+            try:
+                _client._sases_provider = "local"
+            except Exception:
+                pass
             return {"client": _client,
                     "model": model, "agent_id": cfg.get("id"), "name": cfg.get("name") or model}
         except Exception as e:
@@ -69,19 +98,19 @@ def resolve(user_id, agent_id):
         key = decrypt_api_key(cfg.get("api_key_encrypted"))
         if not key:
             return None
-        base = {
-            "deepseek": "https://api.deepseek.com/v1",
-            "moonshot": "https://api.moonshot.cn/v1",
-            "openai": "https://api.openai.com/v1",
-        }.get(provider)
-        model = {
-            "deepseek": "deepseek-chat",
-            "moonshot": "moonshot-v1-8k",
-            "openai": "gpt-3.5-turbo",
-        }.get(provider, cfg.get("model_name") or "")
-        if not base or not model:
+        endpoint = provider_endpoint(provider, cfg)
+        if not endpoint:
             return None
-        return {"client": OpenAI(api_key=key, base_url=base), "model": model,
+        provider, base, model = endpoint
+        client_kwargs = {"api_key": key, "base_url": base}
+        if provider == "claude":
+            client_kwargs["default_headers"] = {"anthropic-version": "2023-06-01"}
+        _client = OpenAI(**client_kwargs)
+        try:
+            _client._sases_provider = provider
+        except Exception:
+            pass
+        return {"client": _client, "model": model,
                 "agent_id": cfg.get("id"), "name": cfg.get("name") or model}
     except Exception as e:
         print("[model] resolve 失败: " + str(e))

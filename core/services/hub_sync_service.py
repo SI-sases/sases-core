@@ -5,11 +5,14 @@ local session to register the node as a device and push only base
 configuration: profile, personality, model metadata, agents and devices. It
 never sends model weights, API keys, conversations or files.
 
-The optional watcher runs only while the local process is alive. The HZ token
-is held in process memory and is never written to disk.
+The optional watcher runs only while the local process is alive. The HZ bearer
+token is encrypted with the local instance secret before it is stored in the
+local `hub_sessions` table; no browser or API returns it. It is restored on
+startup so a local 8001 restart does not force another HZ login.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -21,7 +24,7 @@ from typing import Any
 
 import httpx
 
-from core.security import create_access_token
+from core.security import SECRET_KEY, create_access_token
 
 SECRET_KEYS = {
     "api_key", "api_key_encrypted", "password", "password_hash", "secret",
@@ -32,6 +35,83 @@ DEVICE_VOLATILE_KEYS = {"online", "last_seen"}
 
 _watchers: dict[int, dict] = {}
 _watchers_lock = threading.Lock()
+
+
+def _session_cipher():
+    from cryptography.fernet import Fernet
+    key = base64.urlsafe_b64encode(hashlib.sha256(str(SECRET_KEY).encode("utf-8")).digest())
+    return Fernet(key)
+
+
+def _ensure_hub_sessions(cur):
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS hub_sessions("
+        "local_user_id INTEGER PRIMARY KEY, hub_base TEXT NOT NULL, "
+        "token_encrypted TEXT NOT NULL, device_id TEXT DEFAULT '', updated_at TEXT)"
+    )
+
+
+def save_hub_session(local_user_id: int, hub_token: str, hub_base: str, device_id: str = "") -> None:
+    if not hub_token or not hub_base:
+        return
+    from core.db import db_cursor
+    encrypted = _session_cipher().encrypt(str(hub_token).encode("utf-8")).decode("ascii")
+    with db_cursor(commit=True) as cur:
+        _ensure_hub_sessions(cur)
+        cur.execute(
+            "INSERT INTO hub_sessions(local_user_id,hub_base,token_encrypted,device_id,updated_at) "
+            "VALUES(?,?,?,?,?) ON CONFLICT(local_user_id) DO UPDATE SET "
+            "hub_base=excluded.hub_base, token_encrypted=excluded.token_encrypted, "
+            "device_id=excluded.device_id, updated_at=excluded.updated_at",
+            (int(local_user_id), str(hub_base).rstrip("/"), encrypted,
+             str(device_id or ""), datetime.now(timezone.utc).isoformat()),
+        )
+
+
+def load_hub_sessions() -> list[dict]:
+    from core.db import db_cursor
+    rows = []
+    try:
+        with db_cursor() as cur:
+            _ensure_hub_sessions(cur)
+            rows = cur.execute(
+                "SELECT local_user_id,hub_base,token_encrypted,device_id,updated_at "
+                "FROM hub_sessions ORDER BY local_user_id"
+            ).fetchall()
+    except Exception:
+        return []
+    out = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["hub_token"] = _session_cipher().decrypt(
+                str(item.pop("token_encrypted")).encode("ascii")
+            ).decode("utf-8")
+        except Exception:
+            continue
+        out.append(item)
+    return out
+
+
+def restore_sessions() -> int:
+    """Restore HZ watchers/pollers after a local runtime restart."""
+    restored = 0
+    for item in load_hub_sessions():
+        try:
+            start_watcher(
+                int(item["local_user_id"]), str(item["hub_token"]), str(item["hub_base"]),
+                device_id=str(item.get("device_id") or ""),
+            )
+            if item.get("device_id"):
+                from . import remote_device_command_service
+                remote_device_command_service.start_poller(
+                    int(item["local_user_id"]), str(item["hub_token"]),
+                    str(item["hub_base"]), str(item["device_id"]),
+                )
+            restored += 1
+        except Exception:
+            pass
+    return restored
 
 
 def _clean(value: Any) -> Any:
@@ -174,6 +254,23 @@ def watcher_status(local_user_id: int) -> dict:
         return _status_locked(_watchers.get(int(local_user_id)))
 
 
+def get_hub_session(local_user_id: int) -> dict | None:
+    """Return the in-memory HZ bearer session for trusted local proxying.
+
+    The token is never returned to a browser/API client; callers are local
+    server adapters that relay /devices and /transfer to the same HZ account.
+    """
+    with _watchers_lock:
+        state = _watchers.get(int(local_user_id))
+        if not state or not state.get("active"):
+            return None
+        token = str(state.get("hub_token") or "")
+        base = str(state.get("hub_base") or "").rstrip("/")
+        if not token or not base:
+            return None
+        return {"base": base, "token": token}
+
+
 def _watch_loop(local_user_id: int, state: dict) -> None:
     while True:
         time.sleep(float(state.get("interval") or 60))
@@ -204,7 +301,7 @@ def _watch_loop(local_user_id: int, state: dict) -> None:
 
 def start_watcher(local_user_id: int, hub_token: str, hub_base: str,
                   local_base: str = "", previous_fingerprint: str | None = None,
-                  interval: int | None = None) -> dict:
+                  interval: int | None = None, device_id: str = "") -> dict:
     if os.environ.get("SASES_HUB_AUTO_BASE_SYNC", "1") == "0" or \
             os.environ.get("SASES_HUB_AUTO_BASE_SYNC_LOOP", "1") == "0":
         return watcher_status(local_user_id)
@@ -220,22 +317,33 @@ def start_watcher(local_user_id: int, hub_token: str, hub_base: str,
             existing["interval"] = interval
             if previous_fingerprint:
                 existing["fingerprint"] = previous_fingerprint
-            return _status_locked(existing)
-        state = {
-            "hub_token": hub_token,
-            "hub_base": hub_base.rstrip("/"),
-            "local_base": (local_base or _local_base()).rstrip("/"),
-            "interval": interval,
-            "fingerprint": previous_fingerprint or "",
-            "active": True,
-            "runs": 0,
-            "last_sync_at": "",
-            "last_error": "",
-            "last_result": None,
-        }
-        thread = threading.Thread(target=_watch_loop, args=(local_user_id, state),
-                                  name=f"hub-sync-{local_user_id}", daemon=True)
-        state["_thread"] = thread
-        _watchers[local_user_id] = state
-        thread.start()
-        return _status_locked(state)
+            if device_id:
+                existing["device_id"] = device_id
+            status = _status_locked(existing)
+            saved_device = str(existing.get("device_id") or "")
+        else:
+            state = {
+                "hub_token": hub_token,
+                "hub_base": hub_base.rstrip("/"),
+                "local_base": (local_base or _local_base()).rstrip("/"),
+                "interval": interval,
+                "fingerprint": previous_fingerprint or "",
+                "active": True,
+                "runs": 0,
+                "last_sync_at": "",
+                "last_error": "",
+                "last_result": None,
+                "device_id": device_id,
+            }
+            thread = threading.Thread(target=_watch_loop, args=(local_user_id, state),
+                                      name=f"hub-sync-{local_user_id}", daemon=True)
+            state["_thread"] = thread
+            _watchers[local_user_id] = state
+            thread.start()
+            status = _status_locked(state)
+            saved_device = str(state.get("device_id") or "")
+    try:
+        save_hub_session(local_user_id, hub_token, hub_base, saved_device)
+    except Exception:
+        pass
+    return status

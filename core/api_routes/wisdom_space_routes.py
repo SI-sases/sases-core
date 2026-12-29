@@ -10,7 +10,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 
 from ..auth_service import SECRET_KEY
-from ..services import wisdom_snapshot_service, wisdom_space_service
+from ..services import node_workspace_service, wisdom_snapshot_service, wisdom_space_service
 from ..feature_flags import wisdom_enabled
 
 router = APIRouter(prefix="/wisdom-space", tags=["wisdom-space"])
@@ -33,6 +33,34 @@ async def get_nodes(user_id: int = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="wisdom space is temporarily closed")
     nodes = wisdom_space_service.get_nodes(user_id)
     return {"nodes": nodes}
+
+
+def _user_sases_id(user_id: int) -> str:
+    from ..db import db_cursor
+    with db_cursor() as cur:
+        row = cur.execute("SELECT sases_id FROM users WHERE id=?", (int(user_id),)).fetchone()
+    return str(row["sases_id"] or "") if row else ""
+
+
+@router.get("/explorers")
+async def get_explorers(user_id: int = Depends(get_current_user)):
+    if not wisdom_enabled():
+        return {"explorers": []}
+    return {"explorers": node_workspace_service.explorers(_user_sases_id(user_id))}
+
+
+@router.get("/recommend")
+async def get_recommendations(user_id: int = Depends(get_current_user)):
+    if not wisdom_enabled():
+        return {"items": []}
+    return {"items": node_workspace_service.recommend(_user_sases_id(user_id))}
+
+
+@router.get("/users/{sases_id}")
+async def get_user_space(sases_id: str, user_id: int = Depends(get_current_user)):
+    if not wisdom_enabled():
+        return {"profile": {}, "nodes": []}
+    return node_workspace_service.user_space(sases_id, _user_sases_id(user_id))
 
 
 @router.get("/snapshot/export")

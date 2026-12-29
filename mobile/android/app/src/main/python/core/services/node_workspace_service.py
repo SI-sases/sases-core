@@ -315,15 +315,21 @@ def latest_run_media(sases_id: str, graph_uid: str) -> list[dict]:
 
 def _content_block(media: list[dict], node_uid: str = "") -> dict:
     """Content metadata for a published manifest (extensible to image/audio)."""
+    from core.services import artifact_kind_service
     items = []
     for idx, m in enumerate(media):
         mid = "m%d" % idx
         items.append({"id": mid, "kind": m["kind"], "mime": m["mime"],
                       "name": m["name"], "size": m["size"],
                       "url": MEDIA_URL_PREFIX + node_uid + "/" + mid})
-    primary = items[0] if items else None
-    return {"type": (primary["kind"] if primary else "none"), "items": items,
-            "primary": primary["id"] if primary else ""}
+    primary = next((it for it in items if it["kind"] not in ("code", "text")),
+                   items[0] if items else None)
+    if primary is None:
+        return {"type": "none", "items": items, "primary": "",
+                "presentation": "none", "runtime": "none"}
+    return {"type": primary["kind"], "items": items, "primary": primary["id"],
+            "presentation": artifact_kind_service.presentation_for(primary["kind"]),
+            "runtime": artifact_kind_service.runtime_for(primary["kind"])}
 
 
 def _signed_content(content: dict, reader_sases_id: str, node_uid: str) -> dict:
@@ -891,3 +897,76 @@ def invocation_status(invocation_id: str) -> dict:
     if not result:
         raise KeyError("invocation not found")
     return result
+
+
+PREVIEW_TEXT_LIMIT = 200000
+PREVIEW_TEXT_EXTS = (".txt", ".md", ".json", ".csv")
+PREVIEW_OFFICE_EXTS = (".docx", ".pptx", ".xlsx")
+
+
+def _preview_docx(path: Path) -> str:
+    from docx import Document
+    doc = Document(str(path))
+    parts: list[str] = []
+    for para in doc.paragraphs:
+        parts.append(para.text)
+    for table in doc.tables:
+        for row in table.rows:
+            parts.append("\t".join(cell.text for cell in row.cells))
+    return "\n".join(parts)
+
+
+def _preview_pptx(path: Path) -> str:
+    from pptx import Presentation
+    prs = Presentation(str(path))
+    parts: list[str] = []
+    for idx, slide in enumerate(prs.slides, 1):
+        parts.append("--- slide %d ---" % idx)
+        for shape in slide.shapes:
+            if getattr(shape, "has_text_frame", False):
+                parts.append(shape.text_frame.text)
+            if getattr(shape, "has_table", False):
+                for row in shape.table.rows:
+                    parts.append("\t".join(cell.text for cell in row.cells))
+    return "\n".join(parts)
+
+
+def _preview_xlsx(path: Path) -> str:
+    from openpyxl import load_workbook
+    wb = load_workbook(str(path), read_only=True, data_only=True)
+    parts: list[str] = []
+    try:
+        for ws in wb.worksheets:
+            parts.append("--- sheet %s ---" % ws.title)
+            for row in ws.iter_rows(values_only=True):
+                parts.append("\t".join("" if c is None else str(c) for c in row))
+    finally:
+        try:
+            wb.close()
+        except Exception:
+            pass
+    return "\n".join(parts)
+
+
+def preview_media(reader_sases_id: str, node_uid: str, media_id: str) -> dict:
+    """Extract plain text preview of a published media item.
+
+    Token verification is done by the route (verify_media_token); this function
+    only enforces owner/visibility/entitlement via resolve_media.
+    """
+    path, _mime = resolve_media(node_uid, media_id, reader_sases_id)
+    ext = path.suffix.lower()
+    if ext in PREVIEW_TEXT_EXTS:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    elif ext == ".docx":
+        text = _preview_docx(path)
+    elif ext == ".pptx":
+        text = _preview_pptx(path)
+    elif ext == ".xlsx":
+        text = _preview_xlsx(path)
+    else:
+        raise ValueError("unsupported preview format: %s" % (ext or "unknown"))
+    truncated = len(text) > PREVIEW_TEXT_LIMIT
+    if truncated:
+        text = text[:PREVIEW_TEXT_LIMIT]
+    return {"ok": True, "kind": "text", "format": ext.lstrip("."), "text": text, "truncated": truncated}

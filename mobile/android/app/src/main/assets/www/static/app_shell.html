@@ -203,3 +203,4 @@ api('/devices/register',{method:'POST',headers:{'Content-Type':'application/json
 setInterval(function(){api('/devices/heartbeat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({device_id:'mobile'})}).catch(function(){});},60000);
 load();connectWS();
 </script></body></html>
+

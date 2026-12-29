@@ -304,18 +304,72 @@ def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=
                 }
             }
         })
+    if str(profile or "main") == "main" and (
+            allowed_tool_ids is None or "ask_user_question" in set(str(x) for x in allowed_tool_ids)):
+        schemas.append({
+            "type": "function",
+            "function": {
+                "name": "ask_user_question",
+                "description": "Ask the user one clarifying question. The UI temporarily replaces the composer. The answer is returned to you as this tool's result; do not guess when information is required.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "question": {"type": "string", "description": "Question to show the user"},
+                        "options": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "label": {"type": "string"},
+                                    "value": {"type": "string"},
+                                    "recommended": {"type": "boolean"}
+                                }
+                            }
+                        },
+                        "allow_input": {"type": "boolean"},
+                        "multi_select": {"type": "boolean"},
+                        "questions": {
+                            "type": "array",
+                            "description": "Optional multiple questions shown one at a time in the same card",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "question": {"type": "string"},
+                                    "options": {"type": "array", "items": {"type": "object"}},
+                                    "allow_input": {"type": "boolean"},
+                                    "multi_select": {"type": "boolean"}
+                                },
+                                "required": ["question"]
+                            }
+                        }
+                    },
+                    "required": []
+                }
+            }
+        })
     return schemas
 
 
-def _model_extra_body(client, base=None):
+def _model_extra_body(client, base=None, thinking_enabled=None):
     body = dict(base or {})
+    provider = getattr(client, "_sases_provider", "")
+    if provider == "deepseek":
+        if thinking_enabled is True:
+            body["thinking"] = {"type": "enabled"}
+        elif thinking_enabled is False:
+            body["thinking"] = {"type": "disabled"}
+        # None: preserve the caller's explicit value.
+    else:
+        # DeepSeek's thinking switch is provider-private; don't send it to
+        # OpenAI-compatible endpoints that may reject an unknown field.
+        body.pop("thinking", None)
     opts = getattr(client, "_sases_local_options", None)
     if opts:
         body["options"] = dict(opts)
     return body
 
 
-async def _stream_completion(_client, _model, req_messages, schemas, tool_choice, on_token):
+async def _stream_completion(_client, _model, req_messages, schemas, tool_choice, on_token, on_thinking=None):
     """流式调用 LLM：累积 delta.content 与 delta.tool_calls，逐块透传 on_token。
 
     返回与非流式响应结构兼容的轻量对象（choices[0].message.content / .tool_calls、usage），
@@ -326,7 +380,8 @@ async def _stream_completion(_client, _model, req_messages, schemas, tool_choice
         model=_model, messages=req_messages, tools=schemas or None,
         tool_choice=tool_choice,
         temperature=0.3, max_tokens=8192, stream=True,
-        extra_body=_model_extra_body(_client, {"thinking": {"type": "disabled"}}),
+        extra_body=_model_extra_body(_client, {"thinking": {"type": "disabled"}},
+                                     thinking_enabled=bool(on_thinking)),
     )
     text_parts = []
     calls = {}
@@ -341,6 +396,14 @@ async def _stream_completion(_client, _model, req_messages, schemas, tool_choice
             delta = getattr(choices[0], "delta", None)
             if delta is None:
                 continue
+            if on_thinking:
+                _reason = (getattr(delta, "reasoning_content", None)
+                           or getattr(delta, "reasoning", None))
+                if _reason:
+                    try:
+                        await on_thinking(str(_reason))
+                    except Exception as _e_th:
+                        print("[stream] on_thinking 失败: " + str(_e_th))
             piece = getattr(delta, "content", None)
             if piece:
                 text_parts.append(piece)
@@ -450,7 +513,7 @@ def _strip_stale_subtask_summary(content, subagent_calls):
     return "\n".join(out).strip()
 
 
-async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=24, run_id=None, mode="fast", resume=False, supervisor_id=None, on_event=None, skill_ids=None, permissions=None, agent_id=None, subagent_agent_id=None, multi_agent=False, budget_tokens=0, on_token=None, mcp_ids=None):
+async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=24, run_id=None, mode="fast", resume=False, supervisor_id=None, on_event=None, skill_ids=None, permissions=None, agent_id=None, subagent_agent_id=None, multi_agent=False, budget_tokens=0, on_token=None, mcp_ids=None, on_thinking=None):
     if not conversation_id:
         return {"status": "error", "content": "缺少会话", "steps": 0, "history": []}
 
@@ -714,12 +777,16 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                            "也可按需委派。主 AGI 对最终结果负责；子 AGI 失败仍必须记录系统反馈。")
         messages.append({"role": "user", "content": _multi_gate})
 
+    # 预算语义（P0-1）：
+    #   budget_tokens > 0  -> 显式预算（后台/长任务路径保留）
+    #   budget_tokens <= 0 / None -> 交互聊天默认预算，不再隐式回退到
+    #       SASES_DEFAULT_TOKEN_BUDGET（历史上 250000 会在模型调用前直接失败）
     _budget = int(budget_tokens or 0)
     _subagent_calls = 0
     _action_counts = {}
     _loop_suppressed = 0
     _agg_nudged = False
-    if not _budget and run_id:
+    if _budget <= 0 and run_id:
         try:
             from core.db import db_cursor as _dc_budget
             with _dc_budget() as _cb:
@@ -729,6 +796,11 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                 _budget = int(_r["budget_tokens"] or 0)
         except Exception:
             pass
+    if _budget <= 0:
+        try:
+            _budget = max(0, int(os.environ.get("SASES_INTERACTIVE_TOKEN_BUDGET", "800000") or 800000))
+        except (TypeError, ValueError):
+            _budget = 800000
     _used_tokens = 0
     _file_scope = []
     if run_id:
@@ -767,6 +839,46 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             })
         except Exception:
             pass
+
+    _final_summary_done = False
+
+    async def _final_summary(reason):
+        """Generate a bounded, tool-free final answer when a run must stop.
+
+        A bare E_BUDGET / max_steps string is not a usable chat answer.  This
+        block gives the model one last chance to summarize what was actually
+        done and what remains, without relaxing the normal step/budget checks
+        for the rest of the run.
+        """
+        nonlocal _final_summary_done
+        if _final_summary_done:
+            return ""
+        _final_summary_done = True
+        _note = (
+            "[最终总结] 当前任务因" + str(reason or "限制") + "即将停止。"
+            "不要调用任何工具。请只基于前文的真实执行结果，用简洁中文输出："
+            "已完成、未完成、结论/下一步、建议用户是否重试。"
+        )
+        try:
+            _fm = messages + [{"role": "user", "content": _note}]
+            _fr = await asyncio.to_thread(
+                _client.chat.completions.create,
+                model=_model, messages=_fm, temperature=0.2, max_tokens=1200,
+                extra_body=_model_extra_body(_client, {"thinking": {"type": "disabled"}}),
+            )
+            _txt = (_fr.choices[0].message.content or "").strip()
+            # Some providers may still emit DSML/tool markup even when asked to
+            # stop using tools. Never show tool markup as the user-facing final
+            # summary; fall back to the explicit structural summary instead.
+            if _txt and "<｜｜DSML｜｜" in _txt:
+                _txt = ""
+            if _txt:
+                _mem_append("assistant", _txt)
+                messages.append({"role": "assistant", "content": _txt})
+                return _txt
+        except Exception as _e_final:
+            print("[final] summary failed: " + str(_e_final))
+        return ""
 
     for step in range(1, max_steps + 1):
         # Apply any user steering before the next model call.
@@ -880,8 +992,16 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
         try:
             est = token_meter.measure(req_messages, tools=schemas)
             if _budget and _used_tokens + int(est.get("total") or 0) > _budget:
+                _final_txt = await _final_summary("Token 预算上限（" + str(_budget) + "）")
+                if _final_txt:
+                    return {"status": "partial",
+                            "content": _final_txt,
+                            "stop_reason": "budget_exceeded",
+                            "steps": step - 1, "history": used}
                 return {"status": "budget_exceeded",
-                        "content": "Token 预算已用完（" + str(_budget) + "）",
+                        "content": ("达到 Token 预算上限（" + str(_budget) + "），任务已停止。\n"
+                                    "已完成：已执行 " + str(step - 1) + " 步。\n"
+                                    "下一步：请缩小任务范围或重试，以便生成最终结论。"),
                         "steps": step - 1, "history": used}
             _used_tokens += int(est.get("total") or 0)
             if est["total"] > 60000 or pruned_count:
@@ -904,14 +1024,15 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             if on_token:
                 # 流式路径：累积 delta.content / delta.tool_calls，逐块透传 on_token
                 resp = await _stream_completion(_client, _model, req_messages, schemas,
-                                                _tool_choice, on_token)
+                                                _tool_choice, on_token, on_thinking=on_thinking)
             else:
                 resp = await asyncio.to_thread(
                     _client.chat.completions.create,
                     model=_model, messages=req_messages, tools=schemas or None,
                     tool_choice=_tool_choice,
                     temperature=0.3, max_tokens=8192,
-                    extra_body=_model_extra_body(_client, {"thinking": {"type": "disabled"}}),
+                    extra_body=_model_extra_body(_client, {"thinking": {"type": "disabled"}},
+                                                 thinking_enabled=bool(on_thinking)),
                 )
         except Exception as e:
             _summary = _record_main_failure(run_id, conversation_id, user_id, agent_id, e)
@@ -925,6 +1046,14 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             pass
 
         msg = resp.choices[0].message
+        if on_thinking and not on_token:
+            _rc = (getattr(msg, "reasoning_content", None)
+                   or getattr(msg, "reasoning", None))
+            if _rc:
+                try:
+                    await on_thinking(str(_rc))
+                except Exception as _e_th:
+                    print("[model] on_thinking 失败: " + str(_e_th))
         calls = getattr(msg, "tool_calls", None) or []
         if not calls:
             calls = _parse_dsml_tool_calls(msg.content or "")
@@ -1148,7 +1277,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                     await _broadcast_trace(name, step, ok, text)
                     if on_event:
                         try:
-                            await on_event({"tool": name, "ok": ok, "step": step})
+                            await on_event({"tool": name, "ok": ok, "step": step, "text": str(text or "")[:600]})
                         except Exception:
                             pass
                 _audit_tick(calls)
@@ -1208,7 +1337,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                     await _broadcast_trace(name, step, ok, text)
                     if on_event:
                         try:
-                            await on_event({"tool": name, "ok": ok, "step": step})
+                            await on_event({"tool": name, "ok": ok, "step": step, "text": str(text or "")[:600]})
                         except Exception:
                             pass
                 _audit_tick(calls)
@@ -1233,6 +1362,91 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                 used.append({"step": step, "tool": name, "args": {}, "ok": False})
                 _loop_suppressed += 1
                 continue
+            if name == "ask_user_question":
+                raw_q = ""
+                raw_opts = []
+                raw_qs = []
+                allow_input = True
+                multi_select = False
+                try:
+                    if isinstance(args, dict):
+                        raw_q = str(args.get("question") or "").strip()
+                        raw_opts = args.get("options") if isinstance(args.get("options"), list) else []
+                        raw_qs = args.get("questions") if isinstance(args.get("questions"), list) else []
+                        allow_input = bool(args.get("allow_input", True))
+                        multi_select = bool(args.get("multi_select", False))
+                except Exception:
+                    raw_q = ""
+                    raw_qs = []
+                questions = []
+                for _qi in raw_qs or []:
+                    if not isinstance(_qi, dict):
+                        continue
+                    _qt = str(_qi.get("question") or "").strip()
+                    if not _qt:
+                        continue
+                    _qopts = _qi.get("options") if isinstance(_qi.get("options"), list) else []
+                    questions.append({"question": _qt, "options": _qopts,
+                                      "allow_input": bool(_qi.get("allow_input", True)),
+                                      "multi_select": bool(_qi.get("multi_select", False))})
+                if questions and not raw_q:
+                    raw_q = str(questions[0].get("question") or "").strip()
+                    if not raw_opts:
+                        raw_opts = questions[0].get("options") or []
+                if not raw_q and not questions:
+                    text = "ERROR: ask_user_question requires a non-empty question"
+                    _mem_append("tool", text, tool_call_id=c.id)
+                    messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
+                    used.append({"step": step, "tool": name, "args": args, "ok": False})
+                    continue
+                if not run_id:
+                    try:
+                        from core.db import db_cursor
+                        with db_cursor(commit=True) as _c_q:
+                            _c_q.execute(
+                                "INSERT INTO supervisor_runs (user_id, conversation_id, supervisor_id, goal, status, current_round, max_rounds, history, task_type) "
+                                "VALUES (?,?,?,?,'waiting_user',0,10,'[]','unknown')",
+                                (user_id, conversation_id, supervisor_id or "sases_assistant", str(goal or "")),
+                            )
+                            run_id = _c_q.lastrowid
+                    except Exception as _e_qr:
+                        print("[ask_user] 创建 run 失败: " + str(_e_qr))
+                options = []
+                for _o in raw_opts or []:
+                    if isinstance(_o, dict):
+                        label = str(_o.get("label") or _o.get("value") or "")
+                        if label:
+                            options.append({"label": label,
+                                            "value": str(_o.get("value") if _o.get("value") is not None else label),
+                                            "recommended": bool(_o.get("recommended"))})
+                    elif _o is not None and str(_o):
+                        options.append({"label": str(_o), "value": str(_o), "recommended": False})
+                try:
+                    from .agent_question_service import create as _ask_create
+                    qid = _ask_create(conversation_id, raw_q, run_id,
+                                      options=options, allow_input=allow_input,
+                                      multi_select=multi_select, tool_call_id=c.id,
+                                      questions=questions or None)
+                except Exception as _e_q:
+                    text = "ERROR: ask_user_question failed: " + str(_e_q)[:500]
+                    _mem_append("tool", text, tool_call_id=c.id)
+                    messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
+                    used.append({"step": step, "tool": name, "args": args, "ok": False})
+                    continue
+                try:
+                    from ..api_routes.ws_routes import broadcast_to_user
+                    await broadcast_to_user(user_id, {
+                        "type": "sases_ask_user", "question_id": qid,
+                        "conversation_id": conversation_id, "question": raw_q,
+                        "options": options, "allow_input": allow_input,
+                        "multi_select": multi_select, "questions": questions or [],
+                    })
+                except Exception as e:
+                    print("[ask_user] 广播失败: " + str(e))
+                return {"status": "awaiting_user",
+                        "content": "已向你提问，请回答上方问题后继续。",
+                        "question": raw_q, "question_id": qid, "run_id": run_id,
+                        "steps": step, "history": used}
             _sig = name + ":" + json.dumps(args, ensure_ascii=False, sort_keys=True, default=str)
             if _action_counts.get(_sig, 0) >= 2:
                 text = "LOOP_GUARD: duplicate action suppressed; change strategy."
@@ -1282,7 +1496,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                 messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
                 if on_event:
                     try:
-                        await on_event({"tool": name, "ok": ok, "step": step})
+                        await on_event({"tool": name, "ok": ok, "step": step, "text": str(text or "")[:600]})
                     except Exception:
                         pass
                 continue
@@ -1322,7 +1536,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                 messages.append({"role": "tool", "tool_call_id": c.id, "content": text})
                 if on_event:
                     try:
-                        await on_event({"tool": name, "ok": ok, "step": step})
+                        await on_event({"tool": name, "ok": ok, "step": step, "text": str(text or "")[:600]})
                     except Exception:
                         pass
                 continue
@@ -1424,7 +1638,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             await _broadcast_trace(name, step, ok, text)
             if on_event:
                 try:
-                    await on_event({"tool": name, "ok": ok, "step": step})
+                    await on_event({"tool": name, "ok": ok, "step": step, "text": str(text or "")[:600]})
                 except Exception:
                     pass
 
@@ -1504,6 +1718,10 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
                     messages.append({"role": "user", "content": _vmsg})
                     _mem_append("user", _vmsg)
 
+    _final_txt = await _final_summary("步数上限")
+    if _final_txt:
+        return {"status": "partial", "content": _final_txt,
+                "stop_reason": "max_steps", "steps": max_steps, "history": used}
 # partial 语义：只统计 verified（已提交）文件；已回滚/未验证文件不计入
     _committed = sorted(f for f in _verified_files if f in _dirty_files)
     if _committed:
@@ -1582,17 +1800,17 @@ async def run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=2
               run_id=None, mode="fast", resume=False, supervisor_id=None,
               on_event=None, skill_ids=None, permissions=None, agent_id=None,
               subagent_agent_id=None, multi_agent=True, budget_tokens=0, on_token=None,
-              mcp_ids=None):
+              mcp_ids=None, on_thinking=None):
     _direct_dl = await _run_download_intent(goal, run_id=run_id)
     if _direct_dl is not None:
         return _direct_dl
     if mode == "strict" and _is_write_task(goal) and not multi_agent:
         async with _WRITE_LOCK:
             result = await _run(user_id, conversation_id, goal, allowed_tool_ids, max_steps,
-                                run_id, mode, resume, supervisor_id, on_event, skill_ids, permissions, agent_id, subagent_agent_id, multi_agent, budget_tokens, on_token, mcp_ids)
+                                run_id, mode, resume, supervisor_id, on_event, skill_ids, permissions, agent_id, subagent_agent_id, multi_agent, budget_tokens, on_token, mcp_ids, on_thinking)
     else:
         result = await _run(user_id, conversation_id, goal, allowed_tool_ids, max_steps,
-                            run_id, mode, resume, supervisor_id, on_event, skill_ids, permissions, agent_id, subagent_agent_id, multi_agent, budget_tokens, on_token, mcp_ids)
+                            run_id, mode, resume, supervisor_id, on_event, skill_ids, permissions, agent_id, subagent_agent_id, multi_agent, budget_tokens, on_token, mcp_ids, on_thinking)
     try:
         _role_exp = str(agent_id or supervisor_id or "")
         if _role_exp and isinstance(result, dict):

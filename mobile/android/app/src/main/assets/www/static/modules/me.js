@@ -56,10 +56,12 @@ window.openMyDevices = async function() {
     try { await fetch('/devices/heartbeat', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body:JSON.stringify({device_id:'desktop'})}); } catch(e) {}
     const r = await fetch('/devices', {headers:{Authorization:'Bearer '+token}});
     const d = await r.json(); const items = d.devices || [];
-    const rows = items.length ? items.map(x => '<div class="me-menu-item device-row" data-device-id="'+String(x.device_id||'')+'" style="cursor:pointer"><span class="menu-icon">'+(x.device_type==='mobile'?'📱':'💻')+'</span><span class="menu-label">'+String(x.name||x.device_id)+'<div style="font-size:12px;color:#999">'+String(x.device_type||'')+' · '+(x.online?'在线':'离线')+' · '+String(x.device_id||'')+'</div></span><span class="menu-arrow">›</span></div>').join('') : '<div style="text-align:center;color:#999;padding:20px">暂无设备</div>';
+    const rows = items.length ? items.map(x => '<div class="me-menu-item device-row" data-device-id="'+String(x.device_id||'')+'" style="cursor:pointer"><span class="menu-icon">'+(x.device_type==='mobile'?'📱':'💻')+'</span><span class="menu-label">'+String(x.name||x.device_id)+'<div style="font-size:12px;color:#999">'+String(x.device_type||'')+' · '+String(x.device_id||'')+'</div></span><button class="device-delete-btn" data-device-id="'+String(x.device_id||'')+'" style="border:0;background:transparent;color:#ff3b30;font-size:12px;padding:4px 6px;cursor:pointer">删除</button><span class="menu-arrow">›</span></div>').join('') : '<div style="text-align:center;color:#999;padding:20px">暂无设备</div>';
+    const offlineCount = items.filter(x => !x.online).length;
+    const clearOffline = offlineCount ? '<div class="me-menu-item" id="clear-offline-devices" style="cursor:pointer"><span class="menu-icon">🧹</span><span class="menu-label">清空离线设备<div style="font-size:12px;color:#999">'+offlineCount+' 台离线设备</div></span></div>' : '';
     const html = '<div class="me-menu">' +
       '<div class="me-menu-item" id="open-devices-remote" style="cursor:pointer"><span class="menu-icon">🔗</span><span class="menu-label">设备与远程<div style="font-size:12px;color:#999">配对、允许远程协助、验证码</div></span><span class="menu-arrow">›</span></div>' +
-      rows + '</div>';
+      clearOffline + rows + '</div>';
     window.openSubpage('我的设备', html);
     setTimeout(() => {
       const openRemote = (deviceId) => {
@@ -69,6 +71,36 @@ window.openMyDevices = async function() {
       const entry = document.getElementById('open-devices-remote');
       if (entry) entry.onclick = () => openRemote('');
       document.querySelectorAll('.device-row').forEach(row => { row.onclick = () => openRemote(row.dataset.deviceId || ''); });
+      const deleteDevice = async (deviceId) => {
+        if (!deviceId) return;
+        try {
+          const resp = await fetch('/devices/' + encodeURIComponent(deviceId), {
+            method: 'DELETE', headers: { Authorization: 'Bearer ' + token }
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        } catch (e) { alert('删除失败: ' + e.message); throw e; }
+      };
+      document.querySelectorAll('.device-delete-btn').forEach(btn => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const deviceId = btn.dataset.deviceId || '';
+          if (!confirm('删除设备：' + deviceId + '？')) return;
+          try { await deleteDevice(deviceId); await window.openMyDevices(); } catch (e) {}
+        };
+      });
+      const clearBtn = document.getElementById('clear-offline-devices');
+      if (clearBtn) {
+        clearBtn.onclick = async (e) => {
+          e.stopPropagation();
+          const offline = items.filter(x => !x.online);
+          if (!offline.length) return;
+          if (!confirm('清空 ' + offline.length + ' 台离线设备？')) return;
+          try {
+            for (const x of offline) await deleteDevice(String(x.device_id || ''));
+            await window.openMyDevices();
+          } catch (e) {}
+        };
+      }
     }, 120);
   } catch(e) { alert('设备加载失败: '+e.message); }
 };
@@ -204,7 +236,7 @@ export function initMe(force) {
   });
   const _el_share = document.getElementById('menu-share');
   if (_el_share) _el_share.addEventListener('click', async () => {
-    const origin = window.location.origin || 'https://sases.example.invalid';
+    const origin = window.location.origin || '';
     const mode = await shareSystem({ title: 'SASES', url: origin });
     if (mode === 'clipboard') alert('链接已复制');
     else if (mode === 'failed') alert('分享失败：当前环境不支持系统分享或剪贴板');

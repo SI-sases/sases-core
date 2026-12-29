@@ -48,7 +48,6 @@
 <script src="/static/chat_message.js"></script>
 </head>
 <body>
-<a href="/static/downloads/sases.zip" id="download-client-btn" style="position:fixed;top:12px;right:16px;z-index:9999;background:#2563eb;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);">📥 下载桌面版</a>
 
   <div id="app">
 
@@ -318,7 +317,8 @@
   </div>
 <!-- 版本号已提升至 20261031，强制清除 Edge 浏览器缓存 -->
   <script src="/static/file_reference.js?v=20261225-fileref1"></script>
-  <script src="/static/dist/app.min.js?v=20261227-p0-process3"></script>
+  <script type="module" src="/static/modules/context_chips.js?v=20261227-policy1"></script>
+<script src="/static/dist/app.min.js?v=20261230-real-users"></script>
 <script src="/static/modules/message_colors.js?v=20261212-colors3"></script>
 
 <!-- Capability settings stay in-app; no navigation to mobile pages. -->

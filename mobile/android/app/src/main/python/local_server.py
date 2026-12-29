@@ -22,6 +22,7 @@ _WWW = None
 _DB = None
 _CORE = None
 _ARTIFACTS = None
+_HZ_DEFAULT_URL = (os.environ.get("SASES_HUB_URL") or "").rstrip("/")
 
 
 def _now():
@@ -709,6 +710,120 @@ def _native_hz_path_allowed(rel):
     return rel in _NATIVE_HZ_PATHS or bool(_NATIVE_HZ_COMMAND_RE.match(rel))
 
 
+def _proxy_hz_account(handler, method, path, parsed, body):
+    """Relay same-account device/transfer APIs to HZ when the phone is bound.
+
+    The HZ bearer token is read server-side from remote_hz_sources; the WebView
+    never receives it. Without an HZ binding the caller falls back to local
+    device/transfer tables.
+    """
+    if not (path == "/devices" or path.startswith("/devices/")
+            or path == "/transfer" or path.startswith("/transfer/")
+            or path.startswith("/agent/questions/")
+            or path.startswith("/memory/")
+            or path.startswith("/node-workspace/")
+            or path.startswith("/node-graphs/")
+            or path.startswith("/wisdom-space/")
+            or path.startswith("/models/")
+            or path.startswith("/upload/") or path.startswith("/uploads/")):
+        return False
+    try:
+        base, token = _CORE._message_hub_source()
+    except Exception:
+        base, token = None, None
+    if not base or not token:
+        return False
+    target = base + path + (("?" + parsed.query) if parsed.query else "")
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    controller = handler.headers.get("X-SASES-Controller-Token") or ""
+    if controller:
+        headers["X-SASES-Controller-Token"] = controller
+    data = None
+    if method in ("POST", "PUT", "PATCH"):
+        data = json.dumps(body or {}, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(target, data=data, headers=headers, method=method)
+    code = 502
+    content_type = "application/json; charset=utf-8"
+    raw = b'{"error":"HZ device/transfer proxy unavailable"}'
+    try:
+        _hz_timeout = 180 if (path.startswith("/upload/") or path.startswith("/uploads/")) else 25
+        with urllib.request.urlopen(request, timeout=_hz_timeout) as response:
+            code = int(getattr(response, "status", 200))
+            raw = response.read()
+            content_type = response.headers.get("Content-Type") or content_type
+    except urllib.error.HTTPError as exc:
+        code = int(exc.code)
+        raw = exc.read() or b""
+        content_type = (exc.headers.get("Content-Type") if exc.headers else None) or content_type
+    except Exception:
+        code = 502
+    handler.send_response(code)
+    handler.send_header("Content-Type", content_type)
+    handler.send_header("Content-Length", str(len(raw)))
+    handler.end_headers()
+    if raw:
+        handler.wfile.write(raw)
+    return True
+
+
+def _proxy_hz_stream_chat(handler, body):
+    """Relay HZ /messages/stream SSE to the phone WebView without exposing tokens."""
+    try:
+        base, token = _CORE._message_hub_source()
+    except Exception:
+        base, token = None, None
+    if not base or not token:
+        return False
+    content = str(body.get("content") or body.get("query") or "")
+    if not content and not body.get("attachments"):
+        _send_json(handler, 400, {"detail": "content 必填"})
+        return True
+    conversation_id = body.get("conversation_id") or 0
+    if not conversation_id:
+        conversation_id = _CORE.create_conversation("本地会话")
+    try:
+        upstream = _CORE.hz_stream_chat(
+            conversation_id, content, body.get("attachments") or [])
+    except urllib.error.HTTPError as exc:
+        try:
+            raw = exc.read().decode("utf-8", "replace")[:500]
+        except Exception:
+            raw = ""
+        _send_json(handler, int(exc.code), {"detail": raw or "HZ stream failed"})
+        return True
+    except Exception as exc:
+        _send_json(handler, 503, {"detail": "HZ stream unavailable: " + str(exc)[:250]})
+        return True
+    if upstream is None:
+        return False
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("X-Accel-Buffering", "no")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+    try:
+        while True:
+            line = upstream.readline()
+            if not line:
+                break
+            handler.wfile.write(line)
+            handler.wfile.flush()
+    except Exception:
+        pass
+    finally:
+        try:
+            upstream.close()
+        except Exception:
+            pass
+    try:
+        threading.Thread(target=_CORE.message_hub_sync_once, daemon=True).start()
+    except Exception:
+        pass
+    return True
+
+
 def _proxy_native_hz(handler, method, path, parsed, body):
     """Forward native background-service HZ API calls through Python's working TLS.
 
@@ -858,14 +973,16 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         print("LOCAL_API GET " + path, flush=True)
+        if _proxy_hz_account(self, "GET", path, parsed, None):
+            return
         if path.startswith("/hz-bridge/"):
             _proxy_native_hz(self, "GET", path, parsed, None)
             return
         if path in ("/", "/local_boot.html"):
             html = ("<!doctype html><html><head><meta charset='utf-8'>"
                     "<meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-                    "<body>loading<script>localStorage.setItem('sases_token','local');"
-                    "location.replace('/static/node_editor.html');</script></body></html>")
+                    "<body>loading<script>localStorage.removeItem('sases_token');"
+                    "location.replace('/static/login.html');</script></body></html>")
             body = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -877,11 +994,8 @@ class Handler(BaseHTTPRequestHandler):
             html = ("<!doctype html><html><head><meta charset='utf-8'>"
                     "<meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                     "<body>loading<script>"
-                    "localStorage.setItem('sases_token','local');"
-                    "localStorage.setItem('sases_user_id','1');"
-                    "localStorage.setItem('sases_username','local');"
-                    "localStorage.setItem('sases_sas_id','local');"
-                    "location.replace('/static/app.html');</script></body></html>")
+                    "localStorage.removeItem('sases_token');"
+                    "location.replace('/static/login.html');</script></body></html>")
             body = html.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -1145,6 +1259,25 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 _send_json(self, 400, {"error": str(exc)[:300]})
             return
+        if path.startswith("/node-workspace/preview/"):
+            rest = path[len("/node-workspace/preview/"):].split("/", 1)
+            if len(rest) == 2:
+                node_uid, media_id = rest
+                token = (parse_qs(parsed.query).get("token") or [""])[0]
+                try:
+                    reader = _CORE.verify_media_token(token, node_uid, media_id)
+                    out = _CORE.preview_media(reader, node_uid, media_id)
+                except PermissionError as exc:
+                    _send_json(self, 403, {"error": str(exc)})
+                    return
+                except KeyError:
+                    _send_json(self, 404, {"error": "media not found"})
+                    return
+                except Exception as exc:
+                    _send_json(self, 400, {"error": str(exc)[:300]})
+                    return
+                _send_json(self, 200, out)
+                return
         if path.startswith("/node-workspace/media/"):
             rest = path[len("/node-workspace/media/"):].split("/", 1)
             if len(rest) == 2:
@@ -1363,6 +1496,8 @@ class Handler(BaseHTTPRequestHandler):
                 _send_json(self, 200, data)
             return
         body = _json_body(self)
+        if _proxy_hz_account(self, "POST", path, parsed, body):
+            return
         if path.startswith("/hz-bridge/"):
             _proxy_native_hz(self, "POST", path, parsed, body)
             return
@@ -1438,6 +1573,37 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/remote-hz/snapshot/sync":
             _send_json(self, 200, _CORE.remote_hz_snapshot_sync_once())
+            return
+        if path == "/auth/hz-login":
+            username = body.get("username")
+            password = body.get("password")
+            try:
+                os.environ.setdefault("SASES_HUB_URL", _HZ_DEFAULT_URL)
+                data = _CORE.login_with_hub(username, password)
+                _send_json(self, 200, data)
+            except Exception as exc:
+                _send_json(self, int(getattr(exc, "status_code", 401) or 401),
+                           {"detail": str(exc)[:300]})
+            return
+        if path == "/auth/hz-register":
+            try:
+                os.environ.setdefault("SASES_HUB_URL", _HZ_DEFAULT_URL)
+                data = _CORE.register_with_hub(
+                    body.get("username"), body.get("password"), body.get("email") or "")
+                _send_json(self, 200, data)
+            except Exception as exc:
+                _send_json(self, int(getattr(exc, "status_code", 401) or 401),
+                           {"detail": str(exc)[:300]})
+            return
+        if path == "/auth/hz-reset-password":
+            try:
+                os.environ.setdefault("SASES_HUB_URL", _HZ_DEFAULT_URL)
+                data = _CORE.reset_password_with_hub(
+                    body.get("username"), body.get("email"), body.get("new_password"))
+                _send_json(self, 200, data)
+            except Exception as exc:
+                _send_json(self, int(getattr(exc, "status_code", 401) or 401),
+                           {"detail": str(exc)[:300]})
             return
         if path in ("/auth/register", "/auth/login"):
             username = body.get("username")
@@ -1529,7 +1695,7 @@ class Handler(BaseHTTPRequestHandler):
                 _send_json(self, 200, {"model": model})
             return
         if path == "/models/api-key":
-            model = _CORE.save_api_model(body.get("provider"), body.get("api_key"), body.get("model_name") or "", body.get("name") or "")
+            model = _CORE.save_api_model(body.get("provider"), body.get("api_key"), body.get("model_name") or "", body.get("name") or "", body.get("base_url") or "")
             if model is None:
                 _send_json(self, 400, {"detail": "provider 和 api_key 必填"})
             else:
@@ -1547,13 +1713,17 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 _send_json(self, 200, result)
             return
+        if path == "/messages/stream":
+            if _proxy_hz_stream_chat(self, body):
+                return
         if path in ("/messages/stream", "/messages/send"):
             content = body.get("content") or body.get("query") or ""
             if not content:
                 _send_json(self, 400, {"detail": "content 必填"})
                 return
             try:
-                data = _CORE.chat_reply(body.get("conversation_id"), content, body.get("agent_id") or "")
+                data = _CORE.chat_reply(body.get("conversation_id"), content, body.get("agent_id") or "",
+                                        attachments=body.get("attachments") or [])
                 _send_json(self, 200, data)
             except ValueError as exc:
                 _send_json(self, 503, {"detail": str(exc)})
@@ -1721,6 +1891,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if _proxy_hz_account(self, "DELETE", path, parsed, None):
+            return
         if path.startswith("/models/"):
             model_id = path[len("/models/"):].strip("/").split("/")[0]
             result = _CORE.delete_model(model_id)

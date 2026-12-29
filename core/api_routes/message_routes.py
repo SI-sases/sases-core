@@ -97,6 +97,9 @@ class StreamMessageRequest(BaseModel):
     references: Optional[list] = None
     enabled_skill_ids: Optional[list] = None
     permissions: Optional[dict] = None
+    budget_tokens: Optional[int] = 800000
+    max_steps: Optional[int] = None
+    agent_mode: Optional[str] = None
 
 
 class PromptRequest(BaseModel):
@@ -276,11 +279,34 @@ async def stream_message(body: StreamMessageRequest, user_id: int = Depends(get_
             if _strict:
                 from ..services.message.send import send_message
                 yield _sse({"type": "status", "data": {"stage": "executing"}})
-                # token 流式：agent_loop 每产生一段 delta.content 就推一个 SSE token 事件
-                _token_q: asyncio.Queue = asyncio.Queue()
+                # DSH-style chat stream: token / thinking / tool events share one
+                # ordered queue, so the UI can bind them to one turn.
+                _event_q: asyncio.Queue = asyncio.Queue()
+                _proc_think = []
+                _proc_tools = []
+                with db_cursor() as _pcur:
+                    _prow = _pcur.execute(
+                        "SELECT COALESCE(MAX(id),0) AS m FROM messages WHERE conversation_id=?",
+                        (int(body.conversation_id),),
+                    ).fetchone()
+                    _proc_before = int(_prow["m"] if _prow else 0)
+
+                def _record_process_event(ev):
+                    if not isinstance(ev, dict):
+                        return
+                    if ev.get("type") == "thinking":
+                        _proc_think.append(str(ev.get("text") or ""))
+                    elif ev.get("type") == "tool":
+                        _proc_tools.append(ev.get("data") or {})
 
                 async def _on_token(piece):
-                    await _token_q.put(piece)
+                    await _event_q.put({"type": "token", "text": piece})
+
+                async def _on_thinking(piece):
+                    await _event_q.put({"type": "thinking", "text": str(piece or "")})
+
+                async def _on_event(ev):
+                    await _event_q.put({"type": "tool", "data": ev})
 
                 _task = asyncio.create_task(send_message(
                     user_id=user_id, conversation_id=body.conversation_id,
@@ -290,27 +316,83 @@ async def stream_message(body: StreamMessageRequest, user_id: int = Depends(get_
                     references=body.references,
                     attachments=body.attachments,
                     enabled_skill_ids=body.enabled_skill_ids,
-                    max_steps=16, agent_mode="strict", permissions=body.permissions,
-                    on_token=_on_token))
+                    max_steps=body.max_steps or 16,
+                    agent_mode=body.agent_mode or "strict",
+                    permissions=body.permissions,
+                    budget_tokens=body.budget_tokens or 800000,
+                    on_token=_on_token, on_thinking=_on_thinking, on_event=_on_event))
                 while True:
-                    _getter = asyncio.create_task(_token_q.get())
+                    _getter = asyncio.create_task(_event_q.get())
                     _done, _ = await asyncio.wait({_getter, _task},
                                                   return_when=asyncio.FIRST_COMPLETED)
                     if _getter in _done:
-                        yield _sse({"type": "token", "text": _getter.result()})
+                        _ev = _getter.result()
+                        _record_process_event(_ev)
+                        yield _sse(_ev)
                         continue
                     _getter.cancel()
-                    # 任务已结束：先排空队列里剩余的 token，再取结果
-                    while not _token_q.empty():
-                        yield _sse({"type": "token", "text": _token_q.get_nowait()})
+                    # 任务已结束：先排空队列里剩余的事件，再取结果
+                    while not _event_q.empty():
+                        _ev = _event_q.get_nowait()
+                        _record_process_event(_ev)
+                        yield _sse(_ev)
                     break
                 res = await _task
+                if not res.get("question_id") and res.get("run_id"):
+                    try:
+                        from ..db import db_cursor as _qdb
+                        with _qdb() as _qc:
+                            _qr = _qc.execute(
+                                "SELECT id,question,options_json,allow_input,multi_select,run_id,questions_json "
+                                "FROM agent_questions WHERE conversation_id=? AND run_id=? "
+                                "AND status='pending' ORDER BY id DESC LIMIT 1",
+                                (int(body.conversation_id), int(res.get("run_id"))),
+                            ).fetchone()
+                        if _qr:
+                            _qo = json.loads(_qr["options_json"] or "[]")
+                            res["question_id"] = _qr["id"]
+                            res["question"] = _qr["question"]
+                            res["options"] = _qo
+                            res["allow_input"] = bool(_qr["allow_input"])
+                            res["multi_select"] = bool(_qr["multi_select"])
+                            res["questions"] = json.loads(_qr["questions_json"] or "[]") if _qr["questions_json"] else []
+                    except Exception as _eq:
+                        print("[chat] ask fallback failed: " + str(_eq))
+                if _proc_think or _proc_tools:
+                    try:
+                        _payload = json.dumps({
+                            "thinking": "".join(_proc_think)[:120000],
+                            "tools": _proc_tools[:200],
+                        }, ensure_ascii=False)
+                        with db_cursor(commit=True) as _pc:
+                            _pc.execute(
+                                "SELECT id FROM messages WHERE conversation_id=? AND sender='assistant' AND id>? "
+                                "ORDER BY id DESC LIMIT 1",
+                                (int(body.conversation_id), _proc_before),
+                            )
+                            _pr = _pc.fetchone()
+                            if _pr:
+                                _pc.execute("UPDATE messages SET process_json=? WHERE id=?",
+                                            (_payload, int(_pr["id"])))
+                    except Exception as _ep:
+                        print("[chat] process save failed: " + str(_ep))
                 _persist_skills(body.conversation_id, body.enabled_skill_ids)
                 try:
                     _ces.append_event(body.conversation_id, _turn_id, "final", {"reply": res.get("assistant_reply")})
                     _ces.finish_turn(_turn_id, "completed")
                 except Exception:
                     pass
+                if res.get("question_id"):
+                    yield _sse({"type": "ask_user", "data": {
+                        "question_id": res.get("question_id"),
+                        "conversation_id": body.conversation_id,
+                        "question": res.get("question") or "",
+                        "options": res.get("options") or [],
+                        "allow_input": res.get("allow_input", True),
+                        "multi_select": res.get("multi_select", False),
+                        "questions": res.get("questions") or [],
+                        "run_id": res.get("run_id"),
+                    }})
                 yield _sse({"type": "final", "data": res})
                 return
 
@@ -748,7 +830,7 @@ async def send_message(body: SendMessageRequest, user_id: int = Depends(get_curr
         resume_run_id=_resume_id,
         subagent_agent_id=body.subagent_agent_id,
         multi_agent=body.multi_agent,
-        budget_tokens=body.budget_tokens or 0,
+        budget_tokens=body.budget_tokens or 800000,
         timeout_seconds=body.timeout_seconds or 0,
     )
     _persist_skills(result.get("conversation_id") or body.conversation_id, body.enabled_skill_ids)

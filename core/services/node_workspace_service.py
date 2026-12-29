@@ -276,9 +276,15 @@ def _content_block(media: list[dict], node_uid: str = "") -> dict:
         items.append({"id": mid, "kind": m["kind"], "mime": m["mime"],
                       "name": m["name"], "size": m["size"], "viewer": viewer,
                       "url": MEDIA_URL_PREFIX + node_uid + "/" + mid})
-    primary = items[0] if items else None
+    primary = next((it for it in items if it.get("kind") not in ("code", "text")), None)
+    if primary is None:
+        primary = items[0] if items else None
     return {"type": (primary["kind"] if primary else "none"), "items": items,
-            "primary": primary["id"] if primary else ""}
+            "primary": primary["id"] if primary else "",
+            "presentation": artifact_kind_service.presentation_for(
+                primary["kind"], primary.get("viewer") or "") if primary else "none",
+            "runtime": artifact_kind_service.runtime_for(
+                primary["kind"], primary.get("viewer") or "") if primary else "none"}
 
 
 def _signed_content(content: dict, reader_sases_id: str, node_uid: str) -> dict:
@@ -566,7 +572,7 @@ def _mark_publish_attempts_for_review(sases_id: str, graph_uid: str, review_stat
 def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1,
                   visibility: str = "public", allowed_callers: list[str] | None = None,
                   node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0,
-                  idempotency_key: str = "") -> dict:
+                  idempotency_key: str = "", cover_url: str = "") -> dict:
     """Publish with an optional per-owner idempotency key.
 
     A completed key replays the stored result. A started/failed key is not
@@ -579,7 +585,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     if not key:
         return _publish_graph_impl(
             sases_id, graph_uid, graph, name, version, visibility, allowed_callers,
-            node_kind, stake_credits, price)
+            node_kind, stake_credits, price, cover_url=cover_url)
     existing = _get_publish_attempt(sases_id, key)
     if existing:
         if existing.get("status") in ("completed", "pending_review", "approved", "rejected"):
@@ -595,7 +601,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     try:
         result = _publish_graph_impl(
             sases_id, graph_uid, graph, name, version, visibility, allowed_callers,
-            node_kind, stake_credits, price)
+            node_kind, stake_credits, price, cover_url=cover_url)
     except Exception as exc:
         _finish_publish_attempt(attempt_id, "failed", error=str(exc))
         raise
@@ -605,7 +611,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     return result
 
 
-def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0) -> dict:
+def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0, cover_url: str = "") -> dict:
     _ensure_manifest_table()
     _require_publish_ready(sases_id, graph_uid, graph)
     node_uid = "u." + sases_id + "." + graph_uid
@@ -653,6 +659,17 @@ def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = 
         "content_hash": content_hash, "availability": "local", "visibility": visibility,
         "price": price, "review_status": review_status,
     }
+    cover_url = str(cover_url or "").strip()
+    if not cover_url:
+        try:
+            old_manifest = json.loads((manifest_path / (graph_uid + ".json")).read_text(encoding="utf-8"))
+            cover_url = str(old_manifest.get("cover_url") or "").strip()
+        except Exception:
+            pass
+    if cover_url and not cover_url.startswith("/uploads/"):
+        raise ValueError("invalid cover_url")
+    if cover_url:
+        manifest["cover_url"] = cover_url
     if allowed_callers:
         manifest["allowed_callers"] = [str(item) for item in allowed_callers if str(item).strip()]
     media = latest_run_media(sases_id, graph_uid)
@@ -726,6 +743,15 @@ def unpublish_graph(sases_id: str, graph_uid: str) -> dict:
     if not asset or str(asset.get("owner_sases_id") or "") != sases_id:
         raise ValueError("node not found")
     node_asset_store.unpublish(node_uid)
+    try:
+        with db_cursor(commit=True) as cur:
+            cur.execute("DELETE FROM node_manifests WHERE node_uid=? AND owner_sases_id=?", (node_uid, sases_id))
+    except Exception:
+        pass
+    try:
+        (user_dir(sases_id) / "published" / (graph_uid + ".json")).unlink(missing_ok=True)
+    except Exception:
+        pass
     try:
         from core.services import market_listing_service
         market_listing_service.close_active_for_node(sases_id, node_uid)
@@ -804,6 +830,7 @@ def _asset_row(asset: dict) -> dict:
             "version": int(asset.get("version") or 1), "content_hash": asset.get("content_hash", ""),
             "availability": asset.get("availability", "local"), "visibility": asset.get("visibility", "public"),
             "published_at": asset.get("updated_at", ""), "updated_at": asset.get("updated_at", ""),
+            "cover_url": manifest.get("cover_url", ""),
             "content": manifest.get("content") or {"type": "none", "items": [], "primary": ""},
             "manifest": manifest}
 
@@ -814,35 +841,96 @@ def list_manifests(sases_id: str) -> list[dict]:
     return [_asset_row(a) for a in rows]
 
 
-def recommend(sases_id: str, limit: int = 20) -> list[dict]:
+def _owner_profile(sases_id: str) -> dict:
+    from core.db import db_cursor
+    with db_cursor() as cur:
+        row = cur.execute(
+            "SELECT username,sases_id,signature FROM users WHERE sases_id=? LIMIT 1",
+            (str(sases_id or ""),),
+        ).fetchone()
+    if not row:
+        return {}
+    return {"sases_id": str(row["sases_id"] or ""), "name": str(row["username"] or row["sases_id"] or ""),
+            "signature": str(row["signature"] or "")}
+
+
+_TEST_ACCOUNT_RE = re.compile(
+    r"(^|[_\-\s])(test|tests|qa|qas|qatest|smoke|accept|acceptance|remote|route|probe|demo|mock|nodea)([_\-\s0-9]|$)|^ass\d+$|sases_hk_service",
+    re.IGNORECASE,
+)
+
+
+def _is_real_content_node(row: dict) -> bool:
+    kind = str(row.get("node_kind") or row.get("node_type") or "").lower()
+    if kind in ("task", "demo", "fake"):
+        return False
+    content = row.get("content") if isinstance(row.get("content"), dict) else {}
+    items = content.get("items") if isinstance(content.get("items"), list) else []
+    return bool(items)
+
+
+def _public_real_nodes(owner_sases_id: str = "") -> list[dict]:
     from core.services import node_asset_store
     rows = node_asset_store.list_published()
+    out = []
+    for asset in rows:
+        node = _asset_row(asset)
+        if not _is_real_content_node(node):
+            continue
+        owner = str(node.get("owner_sases_id") or "")
+        if not owner or (owner_sases_id and owner != str(owner_sases_id)):
+            continue
+        profile = _owner_profile(owner)
+        if not profile:
+            continue
+        if _TEST_ACCOUNT_RE.search(str(profile.get("name") or "")):
+            continue
+        node["owner"] = profile
+        out.append(node)
+    return out
+
+
+def recommend(sases_id: str, limit: int = 20) -> list[dict]:
     import random
+    rows = _public_real_nodes()
     random.shuffle(rows)
-    result = [_asset_row(a) for a in rows[:int(limit)]]
-    try:
-        from core import wisdom_directory_client
-        for item in wisdom_directory_client.fetch_directory(limit):
-            if not isinstance(item, dict):
-                continue
-            node_uid = str(item.get("node_uid") or "")
-            if not node_uid or any(x.get("node_uid") == node_uid for x in result):
-                continue
-            manifest = item.get("manifest") if isinstance(item.get("manifest"), dict) else {}
-            result.append({
-                "node_uid": node_uid, "owner_sases_id": item.get("owner_sases_id", ""),
-                "graph_uid": item.get("graph_uid", ""), "title": item.get("title", node_uid),
-                "node_type": item.get("node_type", "user"), "version": int(item.get("version") or 1),
-                "content_hash": item.get("content_hash", ""), "availability": "remote",
-                "visibility": item.get("visibility", "public"), "published_at": item.get("updated_at", ""),
-                "updated_at": item.get("updated_at", ""), "online": bool(item.get("online")),
-                "manifest": manifest,
-            })
-            if len(result) >= int(limit):
-                break
-    except Exception:
-        pass
-    return result[:int(limit)]
+    return rows[:int(limit)]
+
+
+def explorers(sases_id: str, limit: int = 50) -> list[dict]:
+    import random
+    nodes = _public_real_nodes()
+    by_owner = {}
+    for node in nodes:
+        owner = node.get("owner") or {}
+        sid = str(owner.get("sases_id") or "")
+        if not sid:
+            continue
+        if sid not in by_owner:
+            by_owner[sid] = {"sases_id": sid, "name": owner.get("name") or sid,
+                             "signature": owner.get("signature") or "", "node_count": 0,
+                             "nodes": []}
+        by_owner[sid]["node_count"] += 1
+        if len(by_owner[sid]["nodes"]) < 6:
+            by_owner[sid]["nodes"].append({"node_uid": node.get("node_uid"),
+                                            "title": node.get("title") or "",
+                                            "node_kind": node.get("node_kind") or "user"})
+    out = list(by_owner.values())
+    random.shuffle(out)
+    return out[:int(limit)]
+
+
+def user_space(sases_id: str, viewer_sases_id: str = "") -> dict:
+    profile = _owner_profile(sases_id)
+    if not profile:
+        return {}
+    nodes = []
+    for node in _public_real_nodes(sases_id):
+        # Never expose private/unlisted content, even to the owner's public page.
+        if str(node.get("visibility") or "public") != "public":
+            continue
+        nodes.append(node)
+    return {"profile": profile, "nodes": nodes}
 
 
 def get_manifest(node_uid: str) -> dict | None:
@@ -851,6 +939,36 @@ def get_manifest(node_uid: str) -> dict | None:
     if not asset or not asset.get("published"):
         return None
     return _asset_row(asset)
+
+
+def set_cover(sases_id: str, graph_uid: str, cover_url: str) -> dict:
+    """Update only the presentation cover of an already-published node."""
+    node_uid = "u." + sases_id + "." + graph_uid
+    row = get_manifest(node_uid)
+    if not row or str(row.get("owner_sases_id") or "") != sases_id:
+        raise KeyError("manifest not found")
+    manifest = dict(row.get("manifest") or {})
+    cover_url = str(cover_url or "").strip()
+    if cover_url and not cover_url.startswith("/uploads/"):
+        raise ValueError("invalid cover_url")
+    manifest = {k: v for k, v in manifest.items() if k not in ("node_id", "public_key", "signature")}
+    if cover_url:
+        manifest["cover_url"] = cover_url
+    else:
+        manifest.pop("cover_url", None)
+    signed = _sign_manifest(manifest)
+    path = user_dir(sases_id) / "published" / (graph_uid + ".json")
+    path.write_text(json.dumps(signed, ensure_ascii=False, indent=2), encoding="utf-8")
+    from core.db import db_cursor
+    with db_cursor(commit=True) as cur:
+        cur.execute("UPDATE node_assets SET signature=?,updated_at=? WHERE node_uid=?",
+                    (signed.get("signature", ""), time.strftime("%Y-%m-%dT%H:%M:%S"), node_uid))
+    try:
+        from core.services import node_asset_store, node_manifest_projection_service
+        node_manifest_projection_service.project_asset(node_asset_store.get(node_uid) or {})
+    except Exception:
+        pass
+    return {"ok": True, "node_uid": node_uid, "cover_url": signed.get("cover_url", ""), "manifest": signed}
 
 
 def read_content(reader_sases_id: str, node_uid: str, allow_directory: bool = True) -> dict:
@@ -1032,3 +1150,76 @@ def invocation_status(invocation_id: str) -> dict:
     if not result:
         raise KeyError("invocation not found")
     return result
+
+
+PREVIEW_TEXT_LIMIT = 200000
+PREVIEW_TEXT_EXTS = (".txt", ".md", ".json", ".csv")
+PREVIEW_OFFICE_EXTS = (".docx", ".pptx", ".xlsx")
+
+
+def _preview_docx(path: Path) -> str:
+    from docx import Document
+    doc = Document(str(path))
+    parts: list[str] = []
+    for para in doc.paragraphs:
+        parts.append(para.text)
+    for table in doc.tables:
+        for row in table.rows:
+            parts.append("\t".join(cell.text for cell in row.cells))
+    return "\n".join(parts)
+
+
+def _preview_pptx(path: Path) -> str:
+    from pptx import Presentation
+    prs = Presentation(str(path))
+    parts: list[str] = []
+    for idx, slide in enumerate(prs.slides, 1):
+        parts.append("--- slide %d ---" % idx)
+        for shape in slide.shapes:
+            if getattr(shape, "has_text_frame", False):
+                parts.append(shape.text_frame.text)
+            if getattr(shape, "has_table", False):
+                for row in shape.table.rows:
+                    parts.append("\t".join(cell.text for cell in row.cells))
+    return "\n".join(parts)
+
+
+def _preview_xlsx(path: Path) -> str:
+    from openpyxl import load_workbook
+    wb = load_workbook(str(path), read_only=True, data_only=True)
+    parts: list[str] = []
+    try:
+        for ws in wb.worksheets:
+            parts.append("--- sheet %s ---" % ws.title)
+            for row in ws.iter_rows(values_only=True):
+                parts.append("\t".join("" if c is None else str(c) for c in row))
+    finally:
+        try:
+            wb.close()
+        except Exception:
+            pass
+    return "\n".join(parts)
+
+
+def preview_media(reader_sases_id: str, node_uid: str, media_id: str) -> dict:
+    """Extract plain text preview of a published media item.
+
+    Token verification is done by the route (verify_media_token); this function
+    only enforces owner/visibility/entitlement via resolve_media.
+    """
+    path, _mime = resolve_media(node_uid, media_id, reader_sases_id)
+    ext = path.suffix.lower()
+    if ext in PREVIEW_TEXT_EXTS:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    elif ext == ".docx":
+        text = _preview_docx(path)
+    elif ext == ".pptx":
+        text = _preview_pptx(path)
+    elif ext == ".xlsx":
+        text = _preview_xlsx(path)
+    else:
+        raise ValueError("unsupported preview format: %s" % (ext or "unknown"))
+    truncated = len(text) > PREVIEW_TEXT_LIMIT
+    if truncated:
+        text = text[:PREVIEW_TEXT_LIMIT]
+    return {"ok": True, "kind": "text", "format": ext.lstrip("."), "text": text, "truncated": truncated}

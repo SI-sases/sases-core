@@ -268,17 +268,31 @@ function sceneSlot(kind, key, index, total) {
   const seed = hashTaskId(kind + '-' + String(key) + '-' + index);
   const vp = sceneViewport();
   const count = Math.max(1, Number(total) || 1);
-  const isUser = kind === 'user';
-  const rings = isUser
-    ? [1.22, 1.38, 1.54, 1.70, 1.86, 2.02, 2.18, 2.34, 2.50, 2.66, 2.82, 2.98, 3.14, 3.30]
-    : [1.15, 1.30, 1.45, 1.60, 1.75, 1.90];
-  const step = (Math.PI * 2) / count;
-  const jitter = ((seed % 1000) / 1000 - 0.5) * step * 0.55;
-  const angle = -Math.PI / 2 + (Number(index) || 0) * step + jitter;
-  const ringIndex = isUser ? Math.min(Number(index) || 0, rings.length - 1) : (Number(index) || 0) % rings.length;
-  const mult = rings[ringIndex] + ((seed >>> 12) % 41) / 100;
-  const radius = vp.halfDiagonal * mult;
-  return { left: vp.centerX + Math.cos(angle) * radius, top: vp.centerY + Math.sin(angle) * radius, radius, angle };
+  const idx = Number(index) || 0;
+  if (kind === 'user') {
+    // User explorers are sky-like content: spread far across the map so the
+    // user can drag to corners and discover them. Keep the golden-angle
+    // spiral within a large range; collisions must not clamp them to the
+    // viewport edge (that created a straight line of overlapping icons).
+    const minR = vp.halfDiagonal * 0.85;
+    const maxR = vp.halfDiagonal * 2.45;
+    const t = Math.sqrt((idx + 0.5) / count);
+    const radius = minR + (maxR - minR) * t;
+    const angle = -Math.PI / 2 + idx * 2.399963229728653
+      + (((seed % 1000) / 1000 - 0.5) * 0.32);
+    return { left: vp.centerX + Math.cos(angle) * radius,
+             top: vp.centerY + Math.sin(angle) * radius, radius, angle };
+  }
+  // Tasks and content nodes use the same golden-angle sky layout so they do
+  // not collapse into concentric rows/columns after tab switches.
+  const minR = vp.halfDiagonal * (kind === 'task' ? 0.70 : 0.90);
+  const maxR = vp.halfDiagonal * 2.20;
+  const t = Math.sqrt((idx + 0.5) / count);
+  const radius = minR + (maxR - minR) * t;
+  const angle = -Math.PI / 2 + idx * 2.399963229728653
+    + (((seed % 1000) / 1000 - 0.5) * 0.32);
+  return { left: vp.centerX + Math.cos(angle) * radius,
+           top: vp.centerY + Math.sin(angle) * radius, radius, angle };
 }
 
 function renderWisdomScene(mapData, sceneObjects) {
@@ -590,8 +604,6 @@ function resolveWisdomCollisions() {
   const all = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-scene-object, .wisdom-facility-node'));
   if (!all.length) return;
   const movable = all.filter(function (el) { return !el.classList.contains('wisdom-facility-node') && !el.classList.contains('map-yunchong-node'); });
-  const vp = sceneViewport();
-  const W = vp.w, H = vp.h;
   const pad = 14;
   for (let pass = 0; pass < 4; pass++) {
     let changed = false;
@@ -607,10 +619,8 @@ function resolveWisdomCollisions() {
         if (ox <= 0 || oy <= 0) continue;
         const dx = ox > oy ? (ax >= bx ? ox : -ox) : 0;
         const dy = oy >= ox ? (ay >= by ? oy : -oy) : 0;
-        const nx = Math.max(a.offsetWidth / 2 + 8, Math.min(W - a.offsetWidth / 2 - 8, a.offsetLeft + dx));
-        const ny = Math.max(a.offsetHeight / 2 + 8, Math.min(H - a.offsetHeight / 2 - 8, a.offsetTop + dy));
-        a.style.left = nx + 'px';
-        a.style.top = ny + 'px';
+        a.style.left = (a.offsetLeft + dx) + 'px';
+        a.style.top = (a.offsetTop + dy) + 'px';
         changed = true;
       }
     }
@@ -759,6 +769,10 @@ function initWisdomCamera() {
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('lostpointercapture', endPointer);
   canvas.addEventListener('click', function (ev) {
+    if (ev.target && ev.target.closest && ev.target.closest('#wisdom-center-btn')) {
+      suppressClick = false;
+      return;
+    }
     if (suppressClick) {
       suppressClick = false;
       ev.preventDefault();
@@ -769,9 +783,11 @@ function initWisdomCamera() {
     if (node) focusWisdomNode(node);
   }, true);
   const center = document.getElementById('wisdom-center-btn');
-  if (center) center.onclick = function () {
+  if (center) center.onclick = function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    suppressClick = false;
     const user = document.querySelector('.map-user');
-    if (user) focusWisdomNode(user, 1);
+    if (user && user.offsetParent !== null) focusWisdomNode(user, 1);
     else { wisdomCam = { x: 0, y: 0, k: 1 }; applyWisdomCam(); }
   };
   requestAnimationFrame(function () {
@@ -939,32 +955,66 @@ function openWisdomAddNode() {
   }, 100);
 }
 
+function _wisdomEsc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function openWisdomUserSpace(sasesId) {
+  if (!sasesId) return;
+  try {
+    const data = await api.getWisdomUserSpace(sasesId);
+    const profile = data.profile || {};
+    const nodes = data.nodes || [];
+    const name = String(profile.name || sasesId);
+    const rows = nodes.length ? nodes.map(function (n) {
+      return '<div class="me-menu-item" style="cursor:default"><span class="menu-icon">' +
+        (n.cover_url ? '🖼️' : '🧩') + '</span><span class="menu-label">' +
+        _wisdomEsc(n.title || n.node_uid || '节点') +
+        '<div style="font-size:12px;color:#999">' + _wisdomEsc(n.node_kind || n.node_type || 'user') +
+        '</div></span></div>';
+    }).join('') : '<div class="subpage-placeholder">暂无公开节点</div>';
+    const html = '<div class="me-menu">' +
+      '<div class="me-menu-item" style="cursor:default"><span class="menu-icon">👤</span><span class="menu-label">' +
+      _wisdomEsc(name) + '<div style="font-size:12px;color:#999">' + _wisdomEsc(profile.signature || sasesId) +
+      '</div></span></div>' + rows + '</div>';
+    window.openSubpage('智维空间 · ' + name, html, { returnAction: openWisdomMap });
+  } catch (e) {
+    alert('打开智维空间失败: ' + (e.message || e));
+  }
+}
+
 async function renderDemoNodes(mapData) {
   const users = document.getElementById('map-users-container');
   if (!users) return;
   users.innerHTML = '';
-  let manifest = wisdomIconsCache;
-  if (!manifest) {
-    try {
-      if (!wisdomIconsPromise) wisdomIconsPromise = fetch('/static/assets/wisdom/users/manifest.json').then(r => r.json());
-      manifest = await wisdomIconsPromise;
-      wisdomIconsCache = manifest;
-    } catch (e) {
-      return;
-    }
+  let explorers = [];
+  try {
+    explorers = (await api.getWisdomExplorers()).explorers || [];
+  } catch (e) {
+    explorers = [];
   }
-  const icons = (manifest && manifest.icons) || [];
-  const renderIcons = icons;
-  const rings = [300,300,300, 560,560,560,560, 880,880,880, 1150,1150,1150,1150];
+  const renderIcons = explorers.filter(function (x) { return x && x.sases_id; });
   renderIcons.forEach(function (item, i) {
     const renderEl = function () {
       const el = document.createElement('div');
       el.className = 'wisdom-user-node';
-      el.innerHTML = '<img src="' + item.icon + '" alt=""><span>' + item.label + '</span>';
-      el.onclick = function (e) { e.stopPropagation(); alert(item.label + ' · Demo 用户节点'); };
+      const avatar = document.createElement('span');
+      avatar.textContent = String(item.name || item.sases_id || '?').slice(0, 1);
+      avatar.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#2563eb;color:#fff;font-weight:700;font-size:13px;';
+      const label = document.createElement('span');
+      label.textContent = String(item.name || item.sases_id || '');
+      el.appendChild(avatar);
+      el.appendChild(label);
+      el.onclick = function (e) {
+        e.stopPropagation();
+        openWisdomUserSpace(String(item.sases_id || ''));
+      };
       return el;
     };
-    sceneMount(users, 'user', item, i, renderIcons.length, { sceneSlot: sceneSlot, render: renderEl });
+    sceneMount(users, 'user', { id: item.sases_id, label: item.name || item.sases_id, owner: item },
+      i, renderIcons.length, { sceneSlot: sceneSlot, render: renderEl });
   });
 
   const demo = document.getElementById('map-demo-container');
@@ -1002,7 +1052,8 @@ async function renderDemoNodes(mapData) {
       if (m && m.node_uid && !byUid.has(String(m.node_uid))) byUid.set(String(m.node_uid), m);
     });
     const ms = Array.from(byUid.values()).filter(function (m) {
-      return !!(m && m.content && Array.isArray(m.content.items) && m.content.items.length);
+      const kind = String((m && (m.node_kind || m.node_type)) || '').toLowerCase();
+      return kind !== 'task' && !!(m && m.content && Array.isArray(m.content.items) && m.content.items.length);
     });
     window.__wisdomRefreshPublished = async function () {
       try {
@@ -1014,7 +1065,27 @@ async function renderDemoNodes(mapData) {
         const el = document.createElement('div');
         el.className = 'wisdom-manifest-node';
         el.dataset.nodeUid = String(m.node_uid || '');
-        el.innerHTML = '<b>🧩</b><span>' + String(m.title || m.node_uid) + '</span>';
+        const ctype = String((m.content && m.content.type) || 'none').toLowerCase();
+        const typeIcons = { image: '🖼️', video: '🎬', audio: '🎵', '3d': '🧊', document: '📄', text: '📝' };
+        const cover = String(m.cover_url || (m.manifest && m.manifest.cover_url) || '');
+        const title = String(m.title || m.node_uid || '节点');
+        el.innerHTML = '';
+        const iconBox = document.createElement('b');
+        if (cover) {
+          const img = document.createElement('img');
+          img.src = cover;
+          img.alt = title + ' 封面';
+          img.loading = 'lazy';
+          img.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:16px;';
+          iconBox.appendChild(img);
+        } else {
+          iconBox.textContent = typeIcons[ctype] || '🧩';
+        }
+        el.appendChild(iconBox);
+        const nameEl = document.createElement('span');
+        nameEl.textContent = title;
+        el.appendChild(nameEl);
+        el.title = title + ' · ' + (ctype === 'none' ? '节点' : ctype);
         bindInteractions(el, {
           openMenu: function (x, y) { openPublishedNodeMenu(m, el, x, y); },
           extraPointerMove: true,
@@ -1052,6 +1123,20 @@ async function renderDemoNodes(mapData) {
             return;
           }
           if (!a.online) { if (preWin) { try { preWin.close(); } catch (e3) {} } alert('节点离线，暂时无法打开'); return; }
+          const _meSid = localStorage.getItem('sases_sas_id') || sessionStorage.getItem('sases_sas_id') || '';
+          const _price = Number(m.price || 0);
+          if (_price > 0 && String(m.owner_sases_id || '') !== _meSid) {
+            let _ents = [];
+            try { _ents = (await api.getNodeEntitlements()).entitlements || []; } catch (e6) {}
+            const _owned = _ents.some(function (x) { return String(x.node_uid) === String(m.node_uid); });
+            if (!_owned) {
+              if (preWin) { try { preWin.close(); } catch (e7) {} }
+              if (confirm('该节点需要购买授权（' + _price + ' 积分）。是否打开节点市场？')) {
+                try { openNodeMarket(); } catch (e8) {}
+              }
+              return;
+            }
+          }
           const url = '/static/content_view.html?node_uid=' + encodeURIComponent(m.node_uid);
           if (preWin) { try { preWin.location.href = url; } catch (e4) { window.open(url, '_blank'); } }
           else { window.open(url, '_blank'); }

@@ -28,6 +28,40 @@
   #perm-pill { order: 4 !important; }
   #capsule-settings-btn { order: 9 !important; margin-left: auto; }
 </style>
+<style id="sases-mini-mode-style">
+  html.sases-mini body { background: #fff; }
+  html.sases-mini .top-bar,
+  html.sases-mini .bottom-nav,
+  html.sases-mini #view-login,
+  html.sases-mini #view-messages,
+  html.sases-mini #view-contacts,
+  html.sases-mini #view-discover,
+  html.sases-mini #view-me,
+  html.sases-mini #view-subpage { display: none !important; }
+  html.sases-mini #main-app { display: block !important; height: 100vh; padding: 0 !important; }
+  html.sases-mini .main-content { height: 100vh; padding: 0 !important; }
+  html.sases-mini #view-chat-window {
+    display: flex !important; height: 100vh !important; margin: 0 !important;
+    border-radius: 0 !important; box-shadow: none !important;
+  }
+  html.sases-mini #view-chat-window .chat-window-header { padding-left: 12px; }
+  html.sases-mini #chat-back-btn,
+  html.sases-mini #chat-mode-btn,
+  html.sases-mini #subagent-capsules,
+  html.sases-mini #chat-window-meta,
+  html.sases-mini #chat-info-btn,
+  html.sases-mini #group-settings-btn,
+  html.sases-mini #group-task-bar,
+  html.sases-mini #group-red-packet-bar,
+  html.sases-mini #chat-guide-slot,
+  html.sases-mini #param-bar,
+  html.sases-mini #queue-dock,
+  html.sases-mini #subtask-cards,
+  html.sases-mini #toggle-voice-btn,
+  html.sases-mini #identity-btn,
+  html.sases-mini #input-plus-btn,
+  html.sases-mini #chat-plus-panel { display: none !important; }
+</style>
 <link rel="stylesheet" href="/static/css/contacts.css?v=82">
 <link rel="stylesheet" href="/static/css/discover.css?v=20261223p6">
 <link rel="stylesheet" href="/static/css/me.css?v=82">
@@ -45,7 +79,6 @@
 
 </head>
 <body>
-<a href="/static/downloads/sases.zip" id="download-client-btn" style="position:fixed;top:12px;right:16px;z-index:9999;background:#2563eb;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.2);">📥 下载桌面版</a>
 
   <div id="app">
 
@@ -310,7 +343,8 @@
   </div>
 <!-- 版本号已提升至 20261031，强制清除 Edge 浏览器缓存 -->
 <script src="/static/file_reference.js?v=20261225-fileref1"></script>
-<script src="/static/dist/app.min.js?v=20261227-p0-process3"></script>
+<script src="/static/dist/app.min.js?v=20261230-real-users"></script>
+<script src="/static/modules/mobile_control_agent.js?v=20261227-localctl1"></script>
 <script type="module" src="/static/modules/api_pill.js"></script>
 
 <!-- Capability settings as an in-app modal; never navigate to the mobile pages. -->
@@ -388,8 +422,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/static/service-worker.js', {scope:'/static/', updateViaCache:'none'}).catch(function(){});
 }
 </script>
-<script src="/static/local_remote_entry.js"></script>
-<script src="/static/local_model_setup.js"></script>
 <style id="hide-legacy-subtask-cards">#subtask-cards{display:none !important;}</style>
 </body>
 </html>

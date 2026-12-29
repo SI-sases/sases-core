@@ -1,4 +1,6 @@
 import './chat_process.js';
+import './chat_ask.js';
+import './mini_mode.js';
 import './wisdom_item.js';
 console.log('[main] loaded');
 // static/modules/main.js
@@ -151,20 +153,28 @@ if (typeof window !== 'undefined' && !window.__sasesAlertToast) {
 }
 window.openChatWindow = openChatWindow;
 window.closeChatWindow = closeChatWindow;
+window.__sasesHandleBack = function () {
+  try {
+    var sub = document.getElementById('view-subpage');
+    if (sub && (sub.classList.contains('active') || getComputedStyle(sub).display === 'flex')) {
+      if (typeof window.goBackSubpage === 'function') { window.goBackSubpage(); return true; }
+      if (typeof window.closeSubpage === 'function') { window.closeSubpage(); return true; }
+    }
+    var chat = document.getElementById('view-chat-window');
+    if (chat && getComputedStyle(chat).display !== 'none') {
+      if (typeof window.closeChatWindow === 'function') { window.closeChatWindow(); return true; }
+    }
+    var active = document.querySelector('.view.active');
+    if (active && active.id && active.id !== 'view-messages') {
+      var nav = document.querySelector('.bottom-nav .nav-btn[data-view="messages"]');
+      if (nav) { nav.click(); return true; }
+    }
+  } catch (e) {}
+  return false;
+};
 
 document.addEventListener('DOMContentLoaded', function () {
-  var dlBtn = document.getElementById('download-client-btn');
-  if (!dlBtn) return;
-  
-  // 直接修改 href 为相对路径，避免写死 IP 导致跨域或 404
-  dlBtn.href = '/static/downloads/sases-portable.zip';
-  dlBtn.setAttribute('download', 'sases.zip');
-  
-  // 移除之前拦截点击并弹窗的黑框逻辑，让浏览器直接下载
-  dlBtn.addEventListener('click', function (e) {
-    // 不再 preventDefault，直接走 <a> 标签的原生下载
-    console.log("[Download] 开始下载客户端...");
-  });
+  return;
 });
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -396,20 +406,11 @@ function checkAuthState() {
 function showLogin() {
   document.getElementById('view-login').style.display = 'flex';
   document.getElementById('main-app').style.display = 'none';
-  
-  // 显示下载按钮
-  var dlBtn = document.getElementById('download-client-btn');
-  if (dlBtn) dlBtn.style.display = 'block';
 }
 
 function enterMainApp() {
   document.getElementById('view-login').style.display = 'none';
   document.getElementById('main-app').style.display = 'flex';
-  
-  // 隐藏下载按钮，防止遮挡聊天界面或影响手机端操作
-  var dlBtn = document.getElementById('download-client-btn');
-  if (dlBtn) dlBtn.style.display = 'none';
-
   const savedView = (() => { try { return localStorage.getItem('sases_active_view'); } catch (e) { return ''; } })();
   const allowedViews = ['messages', 'contacts', 'discover', 'me'];
   let _savedChat = null, _savedSub = null;

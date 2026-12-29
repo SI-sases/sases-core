@@ -23,6 +23,8 @@ def _references(items: Any) -> list[dict]:
             continue
         out.append({"id": str(r.get("id") or ""), "type": str(r.get("type") or ""),
                     "title": str(r.get("title") or "")[:300],
+                    "path": str(r.get("path") or "")[:1000],
+                    "kind": str(r.get("kind") or "")[:50],
                     "config": r.get("config") if isinstance(r.get("config"), dict) else {},
                     "result": str(r.get("result") or "")[:4000]})
     return out[:20]

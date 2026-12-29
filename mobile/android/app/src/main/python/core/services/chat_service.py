@@ -73,22 +73,32 @@ async def call_model_with_config(model_config: dict, query: str, user_id: int = 
             if not api_key:
                 raise Exception("API Key 解密失败")
 
-            if provider == "deepseek":
-                api_base = "https://api.deepseek.com/v1"
-                model_name = "deepseek-chat"
-            elif provider == "moonshot":
-                api_base = "https://api.moonshot.cn/v1"
-                model_name = "moonshot-v1-8k"
-            elif provider == "openai":
-                api_base = "https://api.openai.com/v1"
-                model_name = "gpt-3.5-turbo"
-            else:
-                raise Exception(f"不支持的供应商: {provider}")
-
+            override = str(model_config.get("node_url") or "").strip().rstrip("/")
+            api_base = override if override.startswith(("http://", "https://")) else {
+                "deepseek": "https://api.deepseek.com/v1",
+                "moonshot": "https://api.moonshot.cn/v1",
+                "openai": "https://api.openai.com/v1",
+                "qwen": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                "zhipu": "https://open.bigmodel.cn/api/paas/v4",
+                "claude": "https://api.anthropic.com/v1",
+            }.get(provider)
+            model_name = str(model_config.get("model_name") or "").strip() or {
+                "deepseek": "deepseek-chat",
+                "moonshot": "moonshot-v1-8k",
+                "openai": "gpt-3.5-turbo",
+                "qwen": "qwen-plus",
+                "zhipu": "glm-4-flash",
+                "claude": "claude-3-5-sonnet-latest",
+            }.get(provider, "")
+            if not api_base or not model_name:
+                raise Exception(f"不支持的供应商或缺少 base_url/model_name: {provider}")
+            headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+            if provider == "claude":
+                headers["anthropic-version"] = "2023-06-01"
             async with httpx.AsyncClient(timeout=60) as client:
                 resp = await client.post(
                     f"{api_base}/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    headers=headers,
                     json={"model": model_name, "messages": [{"role": "user", "content": query}], "temperature": 0.7}
                 )
                 if resp.status_code != 200:

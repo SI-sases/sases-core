@@ -118,6 +118,14 @@ def list_devices(user_id: int) -> list[dict]:
     return rows
 
 
+def delete_device(user_id: int, device_id: str) -> bool:
+    ensure_schema()
+    with db_cursor(commit=True) as cur:
+        cur.execute("DELETE FROM user_devices WHERE user_id=? AND device_id=?",
+                    (int(user_id), str(device_id)))
+        return cur.rowcount > 0
+
+
 def register_controller(user_id: int, name: str = "SASES Web Controller") -> dict:
     ensure_schema()
     now = datetime.now().isoformat()

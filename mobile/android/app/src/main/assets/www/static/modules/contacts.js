@@ -1,4 +1,4 @@
-﻿// static/modules/contacts.js
+// static/modules/contacts.js
 import { api } from './api.js';
 import { openChatWindow } from './chat.js';
 import { openGroupChat } from './group_chat.js';
@@ -157,7 +157,7 @@ async function renderContacts(container) {
     }
   } catch (e) { deviceList = []; }
   let devicesHtml = deviceList.length ? '<div class="me-menu">' + deviceList.map(function(d){
-    return '<div class="me-menu-item device-row" data-device-id="'+String(d.device_id||'')+'" style="cursor:pointer"><span class="menu-icon">'+(d.device_type==='mobile'?'📱':'💻')+'</span><span class="menu-label">'+String(d.name||d.device_id||'设备')+'<div style="font-size:12px;color:#999">'+String(d.device_type||'')+' · '+(d.online?'在线':'离线')+'</div></span><span class="menu-arrow">›</span></div>';
+    return '<div class="me-menu-item device-row" data-device-id="'+String(d.device_id||'')+'" style="cursor:pointer"><span class="menu-icon">'+(d.device_type==='mobile'?'📱':'💻')+'</span><span class="menu-label">'+String(d.name||d.device_id||'设备')+'<div style="font-size:12px;color:#999">'+String(d.device_type||'')+'</div></span><span class="menu-arrow">›</span></div>';
   }).join('') + '</div>' : '<div class="me-menu-item" style="color:#999;">暂无设备</div>';
 
   let myAgentsHtml = '';

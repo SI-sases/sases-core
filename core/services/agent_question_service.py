@@ -19,6 +19,10 @@ def _ensure_columns():
             cur.execute("ALTER TABLE agent_questions ADD COLUMN allow_input INTEGER DEFAULT 1")
         if "multi_select" not in cols:
             cur.execute("ALTER TABLE agent_questions ADD COLUMN multi_select INTEGER DEFAULT 0")
+        if "tool_call_id" not in cols:
+            cur.execute("ALTER TABLE agent_questions ADD COLUMN tool_call_id TEXT")
+        if "questions_json" not in cols:
+            cur.execute("ALTER TABLE agent_questions ADD COLUMN questions_json TEXT")
 
 
 def _decode_question(raw):
@@ -67,16 +71,17 @@ def question_meta(content):
 
 
 def create(conversation_id, question, run_id=None, options=None,
-           allow_input=True, multi_select=False):
+           allow_input=True, multi_select=False, tool_call_id="", questions=None):
     _ensure_columns()
     with db_cursor(commit=True) as cur:
         cur.execute(
             "INSERT INTO agent_questions "
-            "(conversation_id, run_id, question, status, created_at, options_json, allow_input, multi_select) "
-            "VALUES (?,?,?,'pending',?,?,?,?)",
+            "(conversation_id, run_id, question, status, created_at, options_json, allow_input, multi_select, tool_call_id, questions_json) "
+            "VALUES (?,?,?,'pending',?,?,?,?,?,?)",
             (int(conversation_id), run_id, str(question or "").strip(),
              datetime.now().isoformat(), json.dumps(options or [], ensure_ascii=False),
-             1 if allow_input else 0, 1 if multi_select else 0),
+             1 if allow_input else 0, 1 if multi_select else 0, str(tool_call_id or ""),
+             json.dumps(questions or [], ensure_ascii=False) if questions else None),
         )
         return cur.lastrowid
 
