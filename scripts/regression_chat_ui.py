@@ -177,10 +177,15 @@ def _mock_transfer_api(page):
         {"device_id": "mobile", "name": "我的手机", "device_type": "mobile", "online": True},
         {"device_id": "desktop", "name": "电脑", "device_type": "desktop", "online": True},
     ]
+    posted = []
     def handler(route):
         req = route.request
         if "/transfer/messages" in req.url:
-            body = {"messages": []}
+            if req.method == "POST":
+                posted.append(json.loads(req.post_data or "{}"))
+                body = {"status": "sent", "message": posted[-1]}
+            else:
+                body = {"messages": []}
         elif req.method == "POST":
             body = {"ok": True}
         else:
@@ -188,6 +193,7 @@ def _mock_transfer_api(page):
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     page.route("**/devices**", handler)
     page.route("**/transfer/messages**", handler)
+    return posted
 
 
 def check_device_direction(browser, token):
@@ -197,7 +203,7 @@ def check_device_direction(browser, token):
         if phone:
             ctx.add_init_script("window.SASESNative={getWhitelist:()=>JSON.stringify({devices:[{id:'mobile'}]})};")
         page = ctx.new_page()
-        _mock_transfer_api(page)
+        posted = _mock_transfer_api(page)
         page.goto(BASE + "/static/transfer.html", wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(1500)
         title = page.locator("#cmdTitle").inner_text()
@@ -209,6 +215,13 @@ def check_device_direction(browser, token):
             assert "手机" in page.locator("#cmdHelp").inner_text()
         rows = page.locator(".device-row").all_inner_texts()
         assert rows and all("在线" not in x and "离线" not in x for x in rows), rows
+        page.fill("#input", "ping-transfer")
+        page.click("#send")
+        page.wait_for_timeout(600)
+        assert posted, "transfer message POST not made"
+        sent = posted[-1]
+        assert sent.get("source_device"), sent
+        assert sent.get("target_device") == ("desktop" if phone else "mobile"), sent
         ctx.close()
     print("PASS device-direction-role-aware")
 
