@@ -161,6 +161,47 @@ def check_real_explorers(browser, token):
     ctx.close()
 
 
+def _mock_transfer_api(page):
+    devices = [
+        {"device_id": "mobile", "name": "我的手机", "device_type": "mobile", "online": True},
+        {"device_id": "desktop", "name": "电脑", "device_type": "desktop", "online": True},
+    ]
+    def handler(route):
+        req = route.request
+        if "/transfer/messages" in req.url:
+            body = {"messages": []}
+        elif req.method == "POST":
+            body = {"ok": True}
+        else:
+            body = {"devices": devices}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    page.route("**/devices**", handler)
+    page.route("**/transfer/messages**", handler)
+
+
+def check_device_direction(browser, token):
+    for phone in (False, True):
+        ctx = browser.new_context(viewport={"width": 900, "height": 800})
+        ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+        if phone:
+            ctx.add_init_script("window.SASESNative={getWhitelist:()=>JSON.stringify({devices:[{id:'mobile'}]})};")
+        page = ctx.new_page()
+        _mock_transfer_api(page)
+        page.goto(BASE + "/static/transfer.html", wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(1500)
+        title = page.locator("#cmdTitle").inner_text()
+        if phone:
+            assert title == "让电脑执行", title
+            assert "电脑" in page.locator("#cmdHelp").inner_text()
+        else:
+            assert title == "让手机执行", title
+            assert "手机" in page.locator("#cmdHelp").inner_text()
+        rows = page.locator(".device-row").all_inner_texts()
+        assert rows and all("在线" not in x and "离线" not in x for x in rows), rows
+        ctx.close()
+    print("PASS device-direction-role-aware")
+
+
 def check_ask(browser, token):
     ctx = browser.new_context(viewport={"width": 900, "height": 800})
     ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
@@ -220,6 +261,7 @@ def main():
         check_wisdom_layout(browser, _tok)
         check_overlay_audit(browser, _tok)
         check_real_explorers(browser, _tok)
+        check_device_direction(browser, _tok)
         check_ask(browser, _tok)
         browser.close()
     print("REGRESSION_OK")
