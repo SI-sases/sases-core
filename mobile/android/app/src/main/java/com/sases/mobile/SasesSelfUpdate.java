@@ -41,6 +41,7 @@ public class SasesSelfUpdate {
 
     private static final String TAG = "SASES_SELF_UPDATE";
 
+    /** 不再内置 HZ host；HZ 绑定只由本机 Python 代理/runtime 配置提供。 */
     public static final String FEED_URL = "";
     public static final String FEED_HOST = "";
     /** 本机 Python 服务的只读 feed 代理；原生 HTTPS 被本机网络拦截时使用。 */
@@ -96,11 +97,13 @@ public class SasesSelfUpdate {
     /** 只接受 https 且 host 匹配的更新 URL。 */
     public static boolean isAllowedUpdateUrl(String url) {
         if (url == null) return false;
+        String value = url.trim();
+        if (LOCAL_FEED_URL.equals(value) || LOCAL_APK_URL.equals(value)) return true;
         try {
-            URL u = new URL(url.trim());
+            URL u = new URL(value);
             if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
             String host = u.getHost();
-            if (host == null) return false;
+            if (host == null || FEED_HOST.isEmpty()) return false;
             return FEED_HOST.equalsIgnoreCase(host);
         } catch (Throwable ignored) {
             return false;
@@ -127,7 +130,10 @@ public class SasesSelfUpdate {
                     return;
                 }
                 final String version = feed.optString("version", "");
-                final String url = feed.optString("url", "");
+                // The feed may contain an upstream URL, but the app only
+                // downloads through its authenticated local proxy; no HZ host
+                // is embedded in the APK.
+                final String url = LOCAL_APK_URL;
                 final String notes = feed.optString("notes", "");
                 final long size = feed.optLong("size", -1L);
                 final String sha256 = feed.optString("sha256", "");
@@ -144,18 +150,20 @@ public class SasesSelfUpdate {
     }
 
     private JSONObject fetchFeedWithFallback() {
-        JSONObject direct = null;
-        for (int attempt = 1; attempt <= 2; attempt++) {
-            direct = fetchFeedFrom(FEED_URL + "?t=" + System.currentTimeMillis(), true, attempt);
-            if (direct != null) return direct;
-            try {
-                Thread.sleep(1500L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-                break;
+        if (!FEED_URL.isEmpty()) {
+            JSONObject direct = null;
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                direct = fetchFeedFrom(FEED_URL + "?t=" + System.currentTimeMillis(), true, attempt);
+                if (direct != null) return direct;
+                try {
+                    Thread.sleep(1500L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
+            Log.w(TAG, "direct feed failed; trying local Python feed proxy");
         }
-        Log.w(TAG, "direct HZ feed failed; trying local Python feed proxy");
         return fetchFeedFrom(LOCAL_FEED_URL, false, 1);
     }
 

@@ -204,7 +204,7 @@ export function initMe(force) {
   });
   const _el_share = document.getElementById('menu-share');
   if (_el_share) _el_share.addEventListener('click', async () => {
-    const origin = window.location.origin || 'https://118-31-74-70.sslip.io';
+    const origin = window.location.origin || '';
     const mode = await shareSystem({ title: 'SASES', url: origin });
     if (mode === 'clipboard') alert('链接已复制');
     else if (mode === 'failed') alert('分享失败：当前环境不支持系统分享或剪贴板');

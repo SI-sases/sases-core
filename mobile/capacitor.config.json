@@ -1,2 +1,5 @@
-﻿{"appId":"com.sases.mobile","appName":"SASES","webDir":"www","server":{"url":"/static/app.html?v=20261221i","cleartext":false,"androidScheme":"https","errorPath":"offline.html"}}
-
+{
+  "appId": "com.sases.mobile",
+  "appName": "SASES",
+  "webDir": "www"
+}

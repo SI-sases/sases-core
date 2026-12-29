@@ -1956,7 +1956,7 @@ remaining directory_contents rows 0
 
 Deployed to HZ on 2026-12-23: `/root/sases-unified/scripts/wisdom_hub.py`
 runs as `sases-wisdom.service` on `127.0.0.1:8113`, behind Caddy at
-`https://118-31-74-70.sslip.io/wisdom`. `/wisdom/health` returns 200 and
+`/wisdom`. `/wisdom/health` returns 200 and
 `/wisdom/directory` is reachable from the local client.
 
 ## Stage 48 — phone owner content polling
@@ -2212,7 +2212,7 @@ $env:ANDROID_SDK_ROOT='D:\Android\Sdk'
 $env:ANDROID_AVD_HOME='D:\Android\avd'
 $env:JAVA_HOME='D:\Android\jdk21\jdk-21.0.13.1+2'
 $env:Path="$env:JAVA_HOME\bin;$env:Path"
-cd C:\Users\xiaomai\sases\mobile\local-prototype
+cd %USERPROFILE%\sases\mobile\local-prototype
 .\gradlew.bat clean assembleDebug
 ```
 

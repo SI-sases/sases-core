@@ -184,7 +184,7 @@ public class MainActivity extends BridgeActivity {
                 int latestCode = data.optInt("versionCode", 0);
                 if (latestCode <= currentVersionCode()) return;
                 final String version = data.optString("version", "");
-                final String downloadUrl = data.optString("url", "");
+                final String downloadUrl = data.optString("url", "http://127.0.0.1:8765/self-update/apk");
                 final String notes = data.optString("notes", "");
                 new Handler(Looper.getMainLooper()).post(() -> new AlertDialog.Builder(MainActivity.this)
                         .setTitle("发现新版本 " + version)
