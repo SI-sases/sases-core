@@ -226,6 +226,51 @@ def check_device_direction(browser, token):
     print("PASS device-direction-role-aware")
 
 
+def check_mobile_agent_task(browser, token):
+    ctx = browser.new_context(
+        viewport={"width": 900, "height": 800},
+        user_agent="Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36",
+    )
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    ctx.add_init_script("window.SASESNative={getAccessibilityStatus:()=>'{\"available\":false}'};")
+    page = ctx.new_page()
+    state = {"claimed": False, "sent": None, "results": []}
+    def handler(route):
+        req = route.request
+        url = req.url
+        if "/messages/send" in url:
+            state["sent"] = json.loads(req.post_data or "{}")
+            body = {"assistant_reply": "PONG"}
+        elif "/claim" in url:
+            ok = not state["claimed"]
+            state["claimed"] = True
+            body = {"ok": ok}
+        elif "/result" in url:
+            state["results"].append(json.loads(req.post_data or "{}"))
+            body = {"ok": True}
+        elif "/devices/commands" in url:
+            body = {"commands": [] if state["results"] else [{
+                "id": 999, "controller_id": "ctl_probe",
+                "content": json.dumps({"action": "agent.task", "text": "只回复 PONG"})
+            }]}
+        else:
+            body = {}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    page.route("**/devices/commands**", handler)
+    page.route("**/messages/send**", handler)
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    for _ in range(12):
+        page.wait_for_timeout(700)
+        if state["results"]:
+            break
+    assert state["sent"] and "只回复 PONG" in state["sent"].get("content", ""), state
+    assert state["results"], state
+    payload = json.loads(state["results"][-1].get("result") or "{}")
+    assert payload.get("ok") is True and payload.get("reply") == "PONG", payload
+    print("PASS mobile-agent-task-executes")
+    ctx.close()
+
+
 def check_ask(browser, token):
     ctx = browser.new_context(viewport={"width": 900, "height": 800})
     ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
@@ -287,6 +332,7 @@ def main():
         check_overlay_audit(browser, _tok)
         check_real_explorers(browser, _tok)
         check_device_direction(browser, _tok)
+        check_mobile_agent_task(browser, _tok)
         check_ask(browser, _tok)
         browser.close()
     print("REGRESSION_OK")
