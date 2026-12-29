@@ -545,7 +545,7 @@ setTimeout(checkNodeSpeedAndRedirect, 1500);
 // 非 Android / 无 SASESNative 环境不注册、不轮询、不领取、不伪造结果。
 const _MOBILE_CMD_TARGET = 'mobile';
 const _MOBILE_CMD_POLL_MS = 5000;
-const _MOBILE_CMD_SUPPORTED = ['mobile.state', 'mobile.snapshot', 'mobile.tap_node', 'mobile.set_text', 'mobile.get_state', 'mobile.get_ui', 'mobile.screenshot', 'mobile.tap', 'mobile.input_text', 'mobile.key', 'mobile.launch_app', 'mobile.scroll', 'mobile.long_press', 'mobile.swipe'];
+const _MOBILE_CMD_SUPPORTED = ['agent.task', 'mobile.state', 'mobile.snapshot', 'mobile.tap_node', 'mobile.set_text', 'mobile.get_state', 'mobile.get_ui', 'mobile.screenshot', 'mobile.tap', 'mobile.input_text', 'mobile.key', 'mobile.launch_app', 'mobile.scroll', 'mobile.long_press', 'mobile.swipe'];
 
 function _mobileCmdToken() {
   try {
@@ -777,6 +777,28 @@ async function _mobileCmdHandle(tok, bridge, item) {
     return;
   }
   const action = _mobileCmdAction(parsed.cmd);
+  if (action === 'agent.task') {
+    const text = String((parsed.cmd && (parsed.cmd.text || parsed.cmd.prompt)) || '').trim();
+    if (!text) {
+      await _mobileCmdPostResult(tok, id, 'error', { ok: false, error: 'agent.task text required' });
+      return;
+    }
+    try {
+      const r = await fetch('/messages/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+        body: JSON.stringify({ content: text })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.detail || data.error || ('HTTP ' + r.status));
+      const reply = String(data.assistant_reply || data.response || data.markdown || '').trim();
+      if (!reply) throw new Error(data.error_code || data.error || 'agent returned empty reply');
+      await _mobileCmdPostResult(tok, id, 'done', { ok: true, action: action, reply: reply });
+    } catch (e) {
+      await _mobileCmdPostResult(tok, id, 'error', { ok: false, action: action, error: String(e.message || e) });
+    }
+    return;
+  }
   if (_MOBILE_CMD_SUPPORTED.indexOf(action) === -1) {
     await _mobileCmdPostResult(tok, id, 'error', {
       ok: false, error: 'unsupported command: ' + (action || '(empty)'),

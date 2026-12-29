@@ -721,6 +721,7 @@ def _proxy_hz_account(handler, method, path, parsed, body):
             or path == "/transfer" or path.startswith("/transfer/")
             or path.startswith("/agent/questions/")
             or path.startswith("/memory/")
+            or path == "/messages/send"
             or path.startswith("/node-workspace/")
             or path.startswith("/node-graphs/")
             or path.startswith("/wisdom-space/")
