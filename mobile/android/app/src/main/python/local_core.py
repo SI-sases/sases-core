@@ -2500,7 +2500,7 @@ def chat_reply(conversation_id, content, agent_id="", create_if_missing=True, at
         return {"conversation_id": cid, "assistant_reply": err,
                 "mode": "hz_error", "model_called": False}
     add_message(cid, "user", content, attachments or [])
-    if str(os.environ.get("SASES_MOBILE_AGENT_LOOP", "0")).strip().lower() in ("1", "true", "yes"):
+    if str(os.environ.get("SASES_MOBILE_AGENT_LOOP", "1")).strip().lower() in ("1", "true", "yes"):
         try:
             from core.services import agent_loop
             _result = asyncio.run(agent_loop.run(
