@@ -25,8 +25,8 @@ button:disabled{opacity:.45}
 <div id="devicesBox" class="device-card">设备加载中...</div>
 <div id="msgs"><div class="empty">加载中...</div></div>
 <div class="device-card">
-  <h3 id="cmdTitle">让电脑执行</h3>
-  <div id="cmdHelp" class="role-note">手机上方📎上传的文件会保存到电脑 data/inbox；取回电脑文件用下方路径。</div>
+  <h3 id="cmdTitle">目标设备执行</h3>
+  <div id="cmdHelp" class="role-note">消息/命令会发往当前目标设备；手机与电脑互传按当前设备和目标设备渲染动作。</div>
   <div class="cmd-row"><input id="cmd" placeholder="例如：打开项目并运行测试"><button id="cmdbtn">发送</button></div>
   <div id="cmdstatus" style="font-size:12px;color:#6b7280;margin-top:6px"></div>
   <div id="remotefileRow" class="cmd-row"><input id="remotefile" class="cmdinput" placeholder="电脑文件路径"><button id="getfile">取回文件</button></div>
@@ -105,7 +105,7 @@ async function loadDevices(){
   try{
     const d=await api('/devices');const a=d.devices||[];
     box.innerHTML='<b style="display:block;margin-bottom:6px">我的设备</b>'+(a.length?a.map(function(x){
-      return '<div class="device-row">'+(x.device_type==='mobile'?'📱 ':'💻 ')+esc(x.name||x.device_id)+' <span style="color:#9ca3af">'+(x.online?'在线':'离线')+'</span>'+(String(x.device_id)===currentDevice.id?' <span style="color:#2563eb">本机</span>':'')+'</div>';
+      return '<div class="device-row">'+(x.device_type==='mobile'?'📱 ':'💻 ')+esc(x.name||x.device_id)+' <span style="color:#9ca3af">'+esc(x.device_type||'')+'</span>'+(String(x.device_id)===currentDevice.id?' <span style="color:#2563eb">本机</span>':'')+'</div>';
     }).join(''):'暂无设备');
     targetDevice=pickTarget(a);
     applyRole();

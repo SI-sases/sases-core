@@ -212,7 +212,7 @@ async function renderContacts(container) {
       <div class="me-menu-item" data-entry="group-chat">&#128101; ${t('group_chat')}</div>
     </div>
     <div class="section-title">我的设备 <button class="sec-toggle" data-target="sec-devices" style="border:0;background:none;font-size:16px;cursor:pointer">▾</button></div>
-    <div id="sec-devices">${devicesHtml}<div class="me-menu"><div class="me-menu-item" id="device-transfer-entry" style="cursor:pointer"><span class="menu-icon">📱</span><span class="menu-label">互传 / 执行<div style="font-size:12px;color:#999">手机与电脑互传，让电脑执行</div></span><span class="menu-arrow">›</span></div></div></div>
+    <div id="sec-devices">${devicesHtml}<div class="me-menu"><div class="me-menu-item" id="device-transfer-entry" style="cursor:pointer"><span class="menu-icon">📱</span><span class="menu-label">互传 / 执行<div style="font-size:12px;color:#999">按目标设备执行 / 文件互传</div></span><span class="menu-arrow">›</span></div></div></div>
     <div class="section-title">${t('my_agents')} <button class="sec-toggle" data-target="sec-my-agents" style="border:0;background:none;font-size:16px;cursor:pointer">▾</button></div>
     <div id="sec-my-agents">${myAgentsHtml}</div>
     <div class="section-title">${t('friend_agents')} <button class="sec-toggle" data-target="sec-friend-agents" style="border:0;background:none;font-size:16px;cursor:pointer">▾</button></div>
