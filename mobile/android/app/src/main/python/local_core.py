@@ -2503,8 +2503,17 @@ def chat_reply(conversation_id, content, agent_id="", create_if_missing=True, at
     if str(os.environ.get("SASES_MOBILE_AGENT_LOOP", "1")).strip().lower() in ("1", "true", "yes"):
         try:
             from core.services import agent_loop
+            _agent_goal = content
+            if attachments:
+                try:
+                    from core.services.mobile_attachments import attachments_ai_context
+                    _att_ctx = attachments_ai_context(attachments)
+                    if _att_ctx:
+                        _agent_goal = str(content or "") + "\n\n" + _att_ctx
+                except Exception:
+                    pass
             _result = asyncio.run(agent_loop.run(
-                _local_user, cid, content,
+                _local_user, cid, _agent_goal,
                 max_steps=int(os.environ.get("SASES_MOBILE_AGENT_STEPS", "16") or 16),
                 budget_tokens=int(os.environ.get("SASES_MOBILE_AGENT_BUDGET", "200000") or 200000),
                 multi_agent=False,
