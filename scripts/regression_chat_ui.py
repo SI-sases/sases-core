@@ -289,6 +289,23 @@ def check_mobile_agent_task(browser, token):
     ctx.close()
 
 
+def check_provider_ui(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    page.evaluate("window.openModelManagement && window.openModelManagement()")
+    page.wait_for_timeout(1200)
+    page.get_by_text("添加 API Key", exact=True).click()
+    page.wait_for_timeout(600)
+    values = page.locator("#api-provider-input option").evaluate_all("els => els.map(e => e.value)")
+    for provider in ("deepseek", "openai", "claude", "zhipu", "qwen", "custom"):
+        assert provider in values, (provider, values)
+    print("PASS provider-options-six")
+    ctx.close()
+
+
 def check_ask(browser, token):
     ctx = browser.new_context(viewport={"width": 900, "height": 800})
     ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
@@ -351,6 +368,7 @@ def main():
         check_real_explorers(browser, _tok)
         check_device_direction(browser, _tok)
         check_mobile_agent_task(browser, _tok)
+        check_provider_ui(browser, _tok)
         check_ask(browser, _tok)
         browser.close()
     print("REGRESSION_OK")
