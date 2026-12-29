@@ -1,8 +1,0 @@
-{
-  "version": "1.25.14",
-  "versionCode": 40,
-  "url": "https://sases.example.invalid/static/downloads/sases-1.25.14.apk",
-  "size": 72617515,
-  "sha256": "512566199BE9E5EDFB1C2EE3AAF94642500C3A62D4C7BF1A0F94C06C54C3BEC7",
-  "notes": "SASES 1.25.14：移动本地服务不再使用公开默认 JWT 密钥，首次启动生成并持久化随机密钥；保留 1.25.13 的下载进度/重试、通用无障碍恢复提示与后台服务。"
-}
