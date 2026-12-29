@@ -1,0 +1,229 @@
+"""Representative chat/ask browser regression for SASES local web UI.
+
+Run from repo root with the local SASES service on 127.0.0.1:8001:
+    .\\venv312\\Scripts\\python.exe scripts\\regression_chat_ui.py
+"""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from playwright.sync_api import sync_playwright
+
+from core.security import create_access_token
+
+BASE = "http://127.0.0.1:8001"
+CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+
+
+def check_login(browser):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    page = ctx.new_page()
+    page.goto(BASE + "/static/login.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(1200)
+    assert page.locator("#login-btn:visible").count() == 1, "expected exactly one primary login entry"
+    assert page.locator("#hz-remote-login:visible").count() == 0, "hz-remote-login must not be visible"
+    body = page.locator("body").inner_text()
+    assert "本地模式" not in body, "local mode must not be visible on login"
+    ctx.close()
+    print("PASS login-single-entry")
+
+
+def check_settings_reopen(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    page.evaluate("window.openSettings && window.openSettings()")
+    page.wait_for_timeout(700)
+    page.locator("#set-account").click()
+    page.wait_for_timeout(700)
+    first = page.locator("#subpage-title").inner_text()
+    page.locator("#subpage-back-btn").click()
+    page.wait_for_timeout(700)
+    page.locator("#set-account").click()
+    page.wait_for_timeout(700)
+    second = page.locator("#subpage-title").inner_text()
+    assert first == second and first, (first, second)
+    ctx.close()
+    print("PASS settings-reopen-after-back")
+
+
+def check_ui_regressions(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    for _ in range(3):
+        page.evaluate("window.initMessages && window.initMessages()")
+        page.wait_for_timeout(600)
+    page.wait_for_timeout(1200)
+    count = page.locator("#view-messages .pull-indicator").count()
+    assert count == 1, "pull indicator duplicated: %s" % count
+    print("PASS pull-refresh-single-indicator")
+
+    page.evaluate("window.openMemoryManager && window.openMemoryManager()")
+    page.wait_for_timeout(2500)
+    memory_text = page.locator("#memory-list-container").inner_text()
+    assert "加载失败" not in memory_text and "load failed" not in memory_text.lower(), memory_text[:120]
+    print("PASS memory-manager-load")
+
+    page.evaluate("window.closeSubpage && window.closeSubpage()")
+    page.wait_for_timeout(600)
+    page.evaluate("window.openMyDevices && window.openMyDevices()")
+    page.wait_for_timeout(2500)
+    rows = page.locator(".device-row")
+    assert rows.count() > 0, "expected devices"
+    assert page.locator(".device-delete-btn").count() == rows.count(), "device delete buttons missing"
+    for i in range(rows.count()):
+        text = rows.nth(i).inner_text()
+        assert "在线" not in text and "离线" not in text, text
+    print("PASS devices-delete-and-no-online-label")
+    ctx.close()
+
+
+def check_wisdom_layout(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    page.evaluate("window.openWisdomMap && window.openWisdomMap()")
+    page.wait_for_timeout(4000)
+    info = page.evaluate("""() => {
+      const ns = [...document.querySelectorAll('.wisdom-user-node')];
+      return {n: ns.length, pos: ns.map(e => ({x: e.offsetLeft, y: e.offsetTop})),
+              tf: document.getElementById('wisdom-world')?.style.transform || ''};
+    }""")
+    if info["n"]:
+        xs = [p["x"] for p in info["pos"]]; ys = [p["y"] for p in info["pos"]]
+        assert max(xs) - min(xs) > 300 or max(ys) - min(ys) > 300, (min(xs), max(xs), min(ys), max(ys))
+        assert len({(p["x"], p["y"]) for p in info["pos"]}) > 1, "nodes overlap at one point"
+    else:
+        print("INFO wisdom-no-real-explorers-yet")
+    before = info["tf"]
+    page.locator("#wisdom-center-btn").click(force=True)
+    page.wait_for_timeout(1000)
+    after = page.evaluate("document.getElementById('wisdom-world')?.style.transform || ''")
+    assert after, "center button produced no camera transform"
+    if info["n"]:
+        assert before != after, (before, after)
+    print("PASS wisdom-sky-layout-and-center")
+    ctx.close()
+
+
+def check_overlay_audit(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    ctx.add_init_script("""
+      window.SASESNative = {
+        getAccessibilityStatus: () => '{"available":false}',
+        requestFloatingOverlay: () => {},
+        stopFloatingOverlay: () => {},
+        isFloatingOverlayRunning: () => false,
+        getFloatingOverlayStatus: () => JSON.stringify({
+          started_at: 1767043200000, stopped_at: 1767043600000,
+          sensitive_hidden_at: 1767043800000, running: false
+        })
+      };
+    """)
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    page.evaluate("window.openSettings && window.openSettings()")
+    page.wait_for_timeout(700)
+    page.locator("#set-floating").click()
+    page.wait_for_timeout(800)
+    audit = page.locator("#set-floating-audit").inner_text()
+    assert "最近启动" in audit and "最近停止" in audit and "最近敏感页隐藏" in audit, audit
+    print("PASS overlay-audit-status")
+    ctx.close()
+
+
+def check_real_explorers(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    data = page.evaluate("""async () => {
+      const t = localStorage.getItem('sases_token');
+      const r = await fetch('/wisdom-space/explorers', {headers: {Authorization: 'Bearer ' + t}});
+      return await r.json();
+    }""")
+    for item in data.get("explorers") or []:
+        name = str(item.get("name") or "")
+        assert "test" not in name.lower() and "qa" not in name.lower(), name
+    print("PASS real-explorers-no-test-accounts")
+    ctx.close()
+
+
+def check_ask(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 800})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    posts = []
+    page.route(
+        "**/agent/questions/*/answer",
+        lambda route: (
+            posts.append(json.loads(route.request.post_data or "{}")),
+            route.fulfill(status=200, content_type="application/json", body='{"resumed":true}'),
+        ),
+    )
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+
+    page.evaluate(
+        "window.dispatchEvent(new CustomEvent('sases_ask_user',{detail:{question:'single?',question_id:1,"
+        "options:[{label:'A',value:'A'},{label:'B',value:'B'}]}}))"
+    )
+    page.wait_for_selector("#sases-ask-composer", state="attached", timeout=10000)
+    assert "1.A" in page.locator("#sases-ask-composer").inner_text()
+    page.keyboard.press("1")
+    page.wait_for_timeout(800)
+    assert page.locator("#sases-ask-composer").count() == 0
+    assert posts and posts[-1].get("answer") == "A"
+    print("PASS ask-single-1/2")
+
+    page.evaluate(
+        "window.dispatchEvent(new CustomEvent('sases_ask_user',{detail:{question_id:2,questions:["
+        "{question:'第一题？',options:[{label:'A',value:'A'},{label:'B',value:'B'}]},"
+        "{question:'第二题？',options:[{label:'C',value:'C'},{label:'D',value:'D'}]}]}}))"
+    )
+    page.wait_for_selector("#sases-ask-composer", state="attached", timeout=10000)
+    assert "1/2" in page.locator("#sases-ask-composer").inner_text()
+    page.keyboard.press("1")
+    page.wait_for_timeout(500)
+    assert "2/2" in page.locator("#sases-ask-composer").inner_text()
+    page.keyboard.press("2")
+    page.wait_for_timeout(800)
+    assert page.locator("#sases-ask-composer").count() == 0
+    answers = json.loads(posts[-1].get("answer") or "[]")
+    assert answers == [
+        {"question": "第一题？", "answer": "A"},
+        {"question": "第二题？", "answer": "D"},
+    ], answers
+    print("PASS ask-multi-sequential")
+    ctx.close()
+
+
+def main():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
+        check_login(browser)
+        _tok = create_access_token(900028)
+        check_settings_reopen(browser, _tok)
+        check_ui_regressions(browser, _tok)
+        check_wisdom_layout(browser, _tok)
+        check_overlay_audit(browser, _tok)
+        check_real_explorers(browser, _tok)
+        check_ask(browser, _tok)
+        browser.close()
+    print("REGRESSION_OK")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
