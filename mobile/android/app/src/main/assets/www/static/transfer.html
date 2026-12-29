@@ -81,7 +81,7 @@ function applyRole(){
   const label=PHONE?'电脑':'手机';
   $('cmdTitle').textContent='让'+label+'执行';
   $('cmdHelp').textContent=(PHONE?'手机发送的任务会由电脑端完整 agent 执行；':'电脑发送的任务会由手机端执行；')+(targetDevice?('目标：'+targetDevice):'等待'+label+'上线')+(PHONE?'':' 手机端当前支持通用设备动作 JSON（自然语言完整执行待手机工具接入）。');
-  $('cmd').placeholder=PHONE?'例如：打开项目并运行测试':'{"action":"mobile.state"}';
+  $('cmd').placeholder=PHONE?'例如：打开项目并运行测试':'例如：只回复 PONG，或 {"action":"mobile.state"}';
   $('input').placeholder='发文件/消息到我的'+label+'...';
   $('cmdbtn').disabled=!targetDevice;
   $('getfile').disabled=!targetDevice;
@@ -134,7 +134,8 @@ async function sendCommand(){
   $('cmdstatus').textContent='发送中...';
   try{
     const ct=await ensureController();
-    const payload=otherType()==='desktop'?{action:'agent.task',text:c}:c;
+    let payload={action:'agent.task',text:c};
+    try { const _p=JSON.parse(c); if(_p&&typeof _p==='object'&&_p.action) payload=_p; } catch(e) {}
     await api('/devices/commands',{method:'POST',headers:{'X-SASES-Controller-Token':ct},body:JSON.stringify({target_device:targetDevice,source_device:currentDevice.id,content:typeof payload==='string'?payload:JSON.stringify(payload)})});
     $('cmd').value='';$('cmdstatus').textContent='已发送到 '+targetDevice+'，等待目标设备执行';
     await refreshCommands();

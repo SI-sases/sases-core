@@ -178,6 +178,7 @@ def _mock_transfer_api(page):
         {"device_id": "desktop", "name": "电脑", "device_type": "desktop", "online": True},
     ]
     posted = []
+    commands = []
     def handler(route):
         req = route.request
         if "/transfer/messages" in req.url:
@@ -186,6 +187,14 @@ def _mock_transfer_api(page):
                 body = {"status": "sent", "message": posted[-1]}
             else:
                 body = {"messages": []}
+        elif "/devices/controllers" in req.url:
+            body = {"token": "ctl_test"}
+        elif "/devices/commands" in req.url:
+            if req.method == "POST":
+                commands.append(json.loads(req.post_data or "{}"))
+                body = {"ok": True}
+            else:
+                body = {"commands": []}
         elif req.method == "POST":
             body = {"ok": True}
         else:
@@ -193,7 +202,7 @@ def _mock_transfer_api(page):
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     page.route("**/devices**", handler)
     page.route("**/transfer/messages**", handler)
-    return posted
+    return posted, commands
 
 
 def check_device_direction(browser, token):
@@ -203,7 +212,7 @@ def check_device_direction(browser, token):
         if phone:
             ctx.add_init_script("window.SASESNative={getWhitelist:()=>JSON.stringify({devices:[{id:'mobile'}]})};")
         page = ctx.new_page()
-        posted = _mock_transfer_api(page)
+        posted, commands = _mock_transfer_api(page)
         page.goto(BASE + "/static/transfer.html", wait_until="domcontentloaded", timeout=60000)
         page.wait_for_timeout(1500)
         title = page.locator("#cmdTitle").inner_text()
@@ -222,6 +231,15 @@ def check_device_direction(browser, token):
         sent = posted[-1]
         assert sent.get("source_device"), sent
         assert sent.get("target_device") == ("desktop" if phone else "mobile"), sent
+        page.fill("#cmd", "只回复 PONG")
+        page.click("#cmdbtn")
+        page.wait_for_timeout(800)
+        assert commands, "device command POST not made"
+        cmd = commands[-1]
+        payload = json.loads(cmd.get("content") or "{}")
+        assert cmd.get("target_device") == ("desktop" if phone else "mobile"), cmd
+        assert cmd.get("source_device"), cmd
+        assert payload.get("action") == "agent.task" and payload.get("text") == "只回复 PONG", payload
         ctx.close()
     print("PASS device-direction-role-aware")
 
