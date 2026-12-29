@@ -572,7 +572,7 @@ def _mark_publish_attempts_for_review(sases_id: str, graph_uid: str, review_stat
 def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1,
                   visibility: str = "public", allowed_callers: list[str] | None = None,
                   node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0,
-                  idempotency_key: str = "", cover_url: str = "") -> dict:
+                  idempotency_key: str = "", cover_url: str = "", discoverable: bool = True) -> dict:
     """Publish with an optional per-owner idempotency key.
 
     A completed key replays the stored result. A started/failed key is not
@@ -585,7 +585,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     if not key:
         return _publish_graph_impl(
             sases_id, graph_uid, graph, name, version, visibility, allowed_callers,
-            node_kind, stake_credits, price, cover_url=cover_url)
+            node_kind, stake_credits, price, cover_url=cover_url, discoverable=discoverable)
     existing = _get_publish_attempt(sases_id, key)
     if existing:
         if existing.get("status") in ("completed", "pending_review", "approved", "rejected"):
@@ -601,7 +601,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     try:
         result = _publish_graph_impl(
             sases_id, graph_uid, graph, name, version, visibility, allowed_callers,
-            node_kind, stake_credits, price, cover_url=cover_url)
+            node_kind, stake_credits, price, cover_url=cover_url, discoverable=discoverable)
     except Exception as exc:
         _finish_publish_attempt(attempt_id, "failed", error=str(exc))
         raise
@@ -611,7 +611,7 @@ def publish_graph(sases_id: str, graph_uid: str, graph: dict, name: str = "", ve
     return result
 
 
-def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0, cover_url: str = "") -> dict:
+def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = "", version: int = 1, visibility: str = "public", allowed_callers: list[str] | None = None, node_kind: str = "user", stake_credits: float = 0.0, price: float = 0.0, cover_url: str = "", discoverable: bool = True) -> dict:
     _ensure_manifest_table()
     _require_publish_ready(sases_id, graph_uid, graph)
     node_uid = "u." + sases_id + "." + graph_uid
@@ -658,6 +658,7 @@ def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = 
         "title": name or node_uid, "node_type": kind, "node_kind": kind, "version": int(version),
         "content_hash": content_hash, "availability": "local", "visibility": visibility,
         "price": price, "review_status": review_status,
+        "discoverable": bool(discoverable),
     }
     cover_url = str(cover_url or "").strip()
     if not cover_url:
@@ -876,6 +877,8 @@ def _public_real_nodes(owner_sases_id: str = "") -> list[dict]:
     for asset in rows:
         node = _asset_row(asset)
         if not _is_real_content_node(node):
+            continue
+        if (node.get("manifest") or {}).get("discoverable") is False:
             continue
         owner = str(node.get("owner_sases_id") or "")
         if not owner or (owner_sases_id and owner != str(owner_sases_id)):

@@ -49,6 +49,7 @@ class PublishBody(BaseModel):
     price: float = 0.0
     idempotency_key: str = ""
     cover_url: str = ""
+    discoverable: bool = True
 
 
 class CoverBody(BaseModel):
@@ -235,7 +236,8 @@ async def publish_graph(graph_uid: str, body: PublishBody | None = None, user_id
             (body.visibility if body else "public"), (body.allowed_callers if body else []),
             (body.node_kind if body else "user"), (body.stake_credits if body else 0.0),
             (body.price if body else 0.0), (body.idempotency_key if body else ""),
-            cover_url=(body.cover_url if body else ""))
+            cover_url=(body.cover_url if body else ""),
+            discoverable=(body.discoverable if body else True))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
