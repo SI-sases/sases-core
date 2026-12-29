@@ -30,37 +30,37 @@ def _def(module_id: str, name: str, description: str, params: Dict[str, Any] | N
 
 
 _TOOLS = [
-    _def("mobile.state", "手机状态", "读取手机无障碍/控制状态"),
-    _def("mobile.snapshot", "手机界面快照", "读取当前无障碍 UI 快照"),
-    _def("mobile.tap_node", "点击节点", "按 view_id/text/content_description 点击节点", {
+    _def("mobile_state", "手机状态", "读取手机无障碍/控制状态"),
+    _def("mobile_snapshot", "手机界面快照", "读取当前无障碍 UI 快照"),
+    _def("mobile_tap_node", "点击节点", "按 view_id/text/content_description 点击节点", {
         "view_id": _param("string", "节点 resource-id"),
         "text": _param("string", "节点文本"),
         "content_description": _param("string", "节点 contentDescription"),
     }),
-    _def("mobile.set_text", "输入文本", "在匹配节点输入文本", {
+    _def("mobile_set_text", "输入文本", "在匹配节点输入文本", {
         "view_id": _param("string", "节点 resource-id"),
         "text": _param("string", "节点文本"),
         "content_description": _param("string", "节点 contentDescription"),
         "value": _param("string", "要输入的文本"),
     }),
-    _def("mobile.key", "按键", "执行 back/home/recents", {
+    _def("mobile_key", "按键", "执行 back/home/recents", {
         "key": _param("string", "back/home/recents"),
     }),
-    _def("mobile.launch_app", "启动应用", "启动指定包名应用", {
+    _def("mobile_launch_app", "启动应用", "启动指定包名应用", {
         "package": _param("string", "Android 包名"),
     }),
-    _def("mobile.scroll", "滚动节点", "滚动匹配节点", {
+    _def("mobile_scroll", "滚动节点", "滚动匹配节点", {
         "view_id": _param("string", "节点 resource-id"),
         "text": _param("string", "节点文本"),
         "content_description": _param("string", "节点 contentDescription"),
         "direction": _param("string", "forward/backward"),
     }),
-    _def("mobile.long_press", "长按节点", "长按匹配节点", {
+    _def("mobile_long_press", "长按节点", "长按匹配节点", {
         "view_id": _param("string", "节点 resource-id"),
         "text": _param("string", "节点文本"),
         "content_description": _param("string", "节点 contentDescription"),
     }),
-    _def("mobile.swipe", "滑动", "坐标滑动", {
+    _def("mobile_swipe", "滑动", "坐标滑动", {
         "x1": _param("int", "起点 x"), "y1": _param("int", "起点 y"),
         "x2": _param("int", "终点 x"), "y2": _param("int", "终点 y"),
         "duration": _param("int", "持续时间 ms"),
@@ -88,33 +88,34 @@ def _text(v) -> str:
 def _invoke_mobile(module_id: str, params: Dict[str, Any]) -> Any:
     bridge = _bridge()
     p = params or {}
-    if module_id == "mobile.state":
+    name = module_id.replace(".", "_")
+    if name == "mobile_state":
         return json.loads(str(bridge.getAccessibilityStatus()))
-    if module_id == "mobile.snapshot":
+    if name == "mobile_snapshot":
         return json.loads(str(bridge.getReadOnlyUiSnapshot()))
-    if module_id == "mobile.tap_node":
+    if name == "mobile_tap_node":
         return json.loads(str(bridge.tapNode(_text(p.get("view_id") or p.get("viewId")),
                                                _text(p.get("text")),
                                                _text(p.get("content_description") or p.get("contentDescription")))))
-    if module_id == "mobile.set_text":
+    if name == "mobile_set_text":
         return json.loads(str(bridge.setTextNode(_text(p.get("view_id") or p.get("viewId")),
                                                  _text(p.get("text")),
                                                  _text(p.get("content_description") or p.get("contentDescription")),
                                                  _text(p.get("value")))))
-    if module_id == "mobile.key":
+    if name == "mobile_key":
         return json.loads(str(bridge.keyAction(_text(p.get("key")))))
-    if module_id == "mobile.launch_app":
+    if name == "mobile_launch_app":
         return json.loads(str(bridge.launchApp(_text(p.get("package") or p.get("package_name")))))
-    if module_id == "mobile.scroll":
+    if name == "mobile_scroll":
         return json.loads(str(bridge.scrollNode(_text(p.get("view_id") or p.get("viewId")),
                                                 _text(p.get("text")),
                                                 _text(p.get("content_description") or p.get("contentDescription")),
                                                 _text(p.get("direction")))))
-    if module_id == "mobile.long_press":
+    if name == "mobile_long_press":
         return json.loads(str(bridge.longPressNode(_text(p.get("view_id") or p.get("viewId")),
                                                    _text(p.get("text")),
                                                    _text(p.get("content_description") or p.get("contentDescription")))))
-    if module_id == "mobile.swipe":
+    if name == "mobile_swipe":
         return json.loads(str(bridge.swipe(
             int(p.get("x1") or 0), int(p.get("y1") or 0),
             int(p.get("x2") or 0), int(p.get("y2") or 0),
