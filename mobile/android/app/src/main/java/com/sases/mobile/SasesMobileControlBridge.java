@@ -29,14 +29,14 @@ public class SasesMobileControlBridge {
 
     public static final String PREFS = "sases_mobile_control";
 
-    private final Activity activity;
+    private final Context context;
 
-    public SasesMobileControlBridge(Activity activity) {
-        this.activity = activity;
+    public SasesMobileControlBridge(Context context) {
+        this.context = context;
     }
 
     private SharedPreferences prefs() {
-        return activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     /** Read the authorization flag defensively; a corrupt/mistyped prefs row must not hide the UI. */
@@ -54,7 +54,7 @@ public class SasesMobileControlBridge {
     private String deviceId() {
         try {
             String id = Settings.Secure.getString(
-                    activity.getContentResolver(), Settings.Secure.ANDROID_ID);
+                    context.getContentResolver(), Settings.Secure.ANDROID_ID);
             if (id != null && !id.trim().isEmpty()) return id.trim();
         } catch (Throwable ignored) {
         }
@@ -129,7 +129,7 @@ public class SasesMobileControlBridge {
                     .putBoolean("authorized", false)
                     .putString("status", "revoked")
                     .apply();
-            SasesAccessibilityService.setControlEnabled(activity, false);
+            SasesAccessibilityService.setControlEnabled(context, false);
             recordHistory("authorization_revoked", "ok");
             return true;
         } catch (Throwable ignored) {
@@ -141,7 +141,7 @@ public class SasesMobileControlBridge {
     public String getControlStatus() {
         JSONObject out = new JSONObject();
         try {
-            boolean enabled = SasesAccessibilityService.isControlEnabled(activity);
+            boolean enabled = SasesAccessibilityService.isControlEnabled(context);
             out.put("available", true);
             out.put("enabled", enabled);
             out.put("status", enabled ? "enabled" : "disabled");
@@ -162,7 +162,7 @@ public class SasesMobileControlBridge {
             recordHistory("control_enable_denied", "not_authorized");
             return false;
         }
-        boolean result = SasesAccessibilityService.setControlEnabled(activity, enabled);
+        boolean result = SasesAccessibilityService.setControlEnabled(context, enabled);
         recordHistory(enabled ? "control_enabled" : "control_disabled", result ? "ok" : "failed");
         return result;
     }
@@ -232,7 +232,7 @@ public class SasesMobileControlBridge {
     public String getAccessibilityStatus() {
         JSONObject out = new JSONObject();
         try {
-            boolean enabled = SasesAccessibilityService.isAccessibilityServiceEnabled(activity);
+            boolean enabled = SasesAccessibilityService.isAccessibilityServiceEnabled(context);
             boolean connected = SasesAccessibilityService.isConnected();
             out.put("enabled", enabled);
             out.put("connected", connected);
@@ -256,7 +256,7 @@ public class SasesMobileControlBridge {
     public String getReadOnlyUiSnapshot() {
         JSONObject out = new JSONObject();
         try {
-            boolean enabled = SasesAccessibilityService.isAccessibilityServiceEnabled(activity);
+            boolean enabled = SasesAccessibilityService.isAccessibilityServiceEnabled(context);
             boolean connected = SasesAccessibilityService.isConnected();
             out.put("enabled", enabled);
             out.put("connected", connected);
@@ -366,7 +366,7 @@ public class SasesMobileControlBridge {
     public String launchApp(String packageName) {
         JSONObject out = new JSONObject();
         try {
-            if (!SasesAccessibilityService.isControlEnabled(activity)) {
+            if (!SasesAccessibilityService.isControlEnabled(context)) {
                 out.put("ok", false);
                 out.put("error_code", "E_CONTROL_DISABLED");
                 out.put("error", "mobile control is disabled");
@@ -385,7 +385,7 @@ public class SasesMobileControlBridge {
                 out.put("error", "sensitive payment/bank app is blocked");
                 return out.toString();
             }
-            Intent launch = activity.getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(pkg);
             if (launch == null) {
                 out.put("ok", false);
                 out.put("error_code", "E_APP_NOT_FOUND");
@@ -393,7 +393,7 @@ public class SasesMobileControlBridge {
                 return out.toString();
             }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(launch);
+            context.startActivity(launch);
             out.put("ok", true);
             out.put("launched", pkg);
         } catch (Throwable ignored) {
@@ -489,8 +489,8 @@ public class SasesMobileControlBridge {
         JSONObject out = new JSONObject();
         try {
             boolean authorized = prefs().getBoolean("authorized", false);
-            boolean controlEnabled = SasesAccessibilityService.isControlEnabled(activity);
-            boolean enabled = SasesAccessibilityService.isAccessibilityServiceEnabled(activity);
+            boolean controlEnabled = SasesAccessibilityService.isControlEnabled(context);
+            boolean enabled = SasesAccessibilityService.isAccessibilityServiceEnabled(context);
             boolean connected = SasesAccessibilityService.isConnected();
             if (!authorized || !controlEnabled || !enabled || !connected) {
                 out.put("ok", false);
