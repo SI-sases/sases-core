@@ -11,12 +11,21 @@ def create_run(user_id, conversation_id, source, goal, supervisor_id="sases_assi
     run_id = supervisor_service.create_run(
         int(user_id), int(conversation_id), supervisor_id or "sases_assistant",
         str(goal), task_type=str(source or "chat"), max_rounds=int(max_rounds))
-    if budget_tokens or timeout_seconds:
+    # P0-1: resolve the interactive default once, then persist it on this run.
+    # agent_loop reads supervisor_runs.budget_tokens; it must not rely on an
+    # implicit API fallback.
+    _budget = int(budget_tokens or 0)
+    if _budget <= 0:
+        try:
+            _budget = int(os.environ.get("SASES_INTERACTIVE_TOKEN_BUDGET", "800000") or 800000)
+        except (TypeError, ValueError):
+            _budget = 800000
+    if _budget > 0 or timeout_seconds:
         try:
             with db_cursor(commit=True) as cur:
-                if budget_tokens:
+                if _budget > 0:
                     cur.execute("UPDATE supervisor_runs SET budget_tokens=? WHERE id=?",
-                                (int(budget_tokens), int(run_id)))
+                                (int(_budget), int(run_id)))
                 if timeout_seconds:
                     cur.execute("UPDATE supervisor_runs SET deadline_at=datetime('now', ?) WHERE id=?",
                                 ("+" + str(int(timeout_seconds)) + " seconds", int(run_id)))

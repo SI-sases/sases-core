@@ -77,7 +77,7 @@ class SendMessageRequest(BaseModel):
     subagent_agent_id: Optional[str] = None
     multi_agent: Optional[bool] = False
     priority: Optional[int] = 0
-    budget_tokens: Optional[int] = 800000
+    budget_tokens: Optional[int] = None
     timeout_seconds: Optional[int] = 0
     file_scope: Optional[list] = None
 
@@ -97,7 +97,7 @@ class StreamMessageRequest(BaseModel):
     references: Optional[list] = None
     enabled_skill_ids: Optional[list] = None
     permissions: Optional[dict] = None
-    budget_tokens: Optional[int] = 800000
+    budget_tokens: Optional[int] = None
     max_steps: Optional[int] = None
     agent_mode: Optional[str] = None
 
@@ -319,7 +319,7 @@ async def stream_message(body: StreamMessageRequest, user_id: int = Depends(get_
                     max_steps=body.max_steps or 16,
                     agent_mode=body.agent_mode or "strict",
                     permissions=body.permissions,
-                    budget_tokens=body.budget_tokens or 800000,
+                    budget_tokens=body.budget_tokens or 0,
                     on_token=_on_token, on_thinking=_on_thinking, on_event=_on_event))
                 while True:
                     _getter = asyncio.create_task(_event_q.get())
@@ -830,7 +830,7 @@ async def send_message(body: SendMessageRequest, user_id: int = Depends(get_curr
         resume_run_id=_resume_id,
         subagent_agent_id=body.subagent_agent_id,
         multi_agent=body.multi_agent,
-        budget_tokens=body.budget_tokens or 800000,
+        budget_tokens=body.budget_tokens or 0,
         timeout_seconds=body.timeout_seconds or 0,
     )
     _persist_skills(result.get("conversation_id") or body.conversation_id, body.enabled_skill_ids)
