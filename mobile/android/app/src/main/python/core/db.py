@@ -1563,6 +1563,43 @@ def init_db():
         """)
 
         cur.execute("""
+            CREATE TABLE IF NOT EXISTS agent_incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                parent_run_id TEXT,
+                child_run_id TEXT,
+                agent_id TEXT,
+                status TEXT NOT NULL,
+                error_code TEXT NOT NULL,
+                retryable INTEGER NOT NULL DEFAULT 0,
+                attempts INTEGER NOT NULL DEFAULT 1,
+                evidence TEXT,
+                context_needed TEXT,
+                suggested_action TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS agent_retry_guard (
+                child_run_id TEXT PRIMARY KEY,
+                retries INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS execution_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                attempt INTEGER NOT NULL,
+                path TEXT NOT NULL,
+                tool TEXT,
+                status TEXT NOT NULL,
+                error_code TEXT,
+                evidence TEXT,
+                next_action TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+        cur.execute("""
             CREATE TABLE IF NOT EXISTS conversation_summaries (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 conversation_id INTEGER NOT NULL,
