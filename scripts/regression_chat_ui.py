@@ -5,6 +5,7 @@ Run from repo root with the local SASES service on 127.0.0.1:8001:
 """
 import json
 import sys
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -28,6 +29,16 @@ def check_login(browser):
     assert "本地模式" not in body, "local mode must not be visible on login"
     ctx.close()
     print("PASS login-single-entry")
+
+
+def check_budget_contract():
+    with urllib.request.urlopen(BASE + "/openapi.json", timeout=20) as resp:
+        data = json.loads(resp.read().decode())
+    schemas = (data.get("components") or {}).get("schemas") or {}
+    for name in ("SendMessageRequest", "StreamMessageRequest"):
+        prop = (schemas.get(name) or {}).get("properties", {}).get("budget_tokens", {})
+        assert "default" not in prop, (name, prop)
+    print("PASS interactive-budget-no-implicit-default")
 
 
 def check_settings_reopen(browser, token):
@@ -255,6 +266,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
         check_login(browser)
+        check_budget_contract()
         _tok = create_access_token(900028)
         check_settings_reopen(browser, _tok)
         check_ui_regressions(browser, _tok)
