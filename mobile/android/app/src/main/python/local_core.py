@@ -2500,6 +2500,44 @@ def chat_reply(conversation_id, content, agent_id="", create_if_missing=True, at
         return {"conversation_id": cid, "assistant_reply": err,
                 "mode": "hz_error", "model_called": False}
     add_message(cid, "user", content, attachments or [])
+    if str(os.environ.get("SASES_MOBILE_AGENT_LOOP", "0")).strip().lower() in ("1", "true", "yes"):
+        try:
+            from core.services import agent_loop
+            _result = asyncio.run(agent_loop.run(
+                _local_user, cid, content,
+                max_steps=int(os.environ.get("SASES_MOBILE_AGENT_STEPS", "16") or 16),
+                budget_tokens=int(os.environ.get("SASES_MOBILE_AGENT_BUDGET", "200000") or 200000),
+                multi_agent=False,
+            ))
+            _reply = str((_result or {}).get("content") or "").strip()
+            if _reply:
+                add_message(cid, "assistant", _reply)
+                return {"conversation_id": cid, "assistant_reply": _reply,
+                        "mode": "offline_agent_loop",
+                        "agent_status": str((_result or {}).get("status") or ""),
+                        "model_called": True}
+            _err = ("本地 agent_loop 未返回可交付内容。\n"
+                    "原因：执行链返回空结果。\n"
+                    "已尝试：手机本地 agent_loop 运行。\n"
+                    "下一步：检查模型配置后重试。\n"
+                    "错误码：E_MOBILE_AGENT_EMPTY")
+            add_message(cid, "assistant", _err)
+            return {"conversation_id": cid, "assistant_reply": _err,
+                    "mode": "offline_agent_loop_error", "model_called": False,
+                    "error_code": "E_MOBILE_AGENT_EMPTY"}
+        except Exception as _exc:
+            _err = ("本地 agent_loop 执行失败：" + str(_exc)[:400] + "\n"
+                    "原因：手机本地 agent_loop 运行异常。\n"
+                    "已尝试：手机本地 agent_loop 运行。\n"
+                    "下一步：检查模型配置/网络后重试。\n"
+                    "错误码：E_MOBILE_AGENT_LOOP_FAILED")
+            try:
+                add_message(cid, "assistant", _err)
+            except Exception:
+                pass
+            return {"conversation_id": cid, "assistant_reply": _err,
+                    "mode": "offline_agent_loop_error", "model_called": False,
+                    "error_code": "E_MOBILE_AGENT_LOOP_FAILED"}
     # P0-3: do not silently downgrade HZ full-agent chat to the one-shot
     # chat_reply path. Mobile local full SASES/agent_loop is P1-2; until then
     # show a structured, visible failure instead of pretending it is a full run.
