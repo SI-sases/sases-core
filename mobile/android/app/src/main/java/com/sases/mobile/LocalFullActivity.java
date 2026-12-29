@@ -21,6 +21,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
+import org.json.JSONObject;
 
 /**
  * Secondary entry point for the full local SASES runtime. The final official
@@ -225,6 +226,21 @@ public class LocalFullActivity extends Activity {
         @JavascriptInterface
         public boolean isFloatingOverlayRunning() {
             return SasesFloatingOverlayService.isRunning();
+        }
+
+        @JavascriptInterface
+        public String getFloatingOverlayStatus() {
+            SharedPreferences prefs = getSharedPreferences("sases_overlay", MODE_PRIVATE);
+            try {
+                JSONObject out = new JSONObject();
+                out.put("running", SasesFloatingOverlayService.isRunning());
+                out.put("started_at", prefs.getLong("started_at", 0));
+                out.put("stopped_at", prefs.getLong("stopped_at", 0));
+                out.put("sensitive_hidden_at", prefs.getLong("sensitive_hidden_at", 0));
+                return out.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
         }
 
         @JavascriptInterface

@@ -730,6 +730,7 @@ function openFloatingOverlaySettings() {
           <span class="mc-badge ${running ? 'mc-badge-ok' : 'mc-badge-off'}" id="set-floating-badge">${!available ? '不可用' : (running ? '开启' : '关闭')}</span>
         </div>
         <div class="mc-hint" id="set-floating-hint">需在系统设置中手动授权“显示在其他应用上层”；本页不会自动授权。悬浮按钮可拖动，轻点展开“打开/×”，× 关闭悬浮服务。</div>
+        <div class="mc-hint" id="set-floating-audit"></div>
         <div class="mc-card-actions" style="margin-top:10px;">
           <button class="mc-btn mc-btn-primary" id="set-floating-toggle" ${available ? '' : 'disabled'}>${running ? '关闭悬浮按钮' : '开启悬浮按钮'}</button>
         </div>
@@ -740,6 +741,27 @@ function openFloatingOverlaySettings() {
   setTimeout(() => {
     const btn = document.getElementById('set-floating-toggle');
     const badge = document.getElementById('set-floating-badge');
+    const audit = document.getElementById('set-floating-audit');
+    const fmt = (ms) => {
+      if (!ms) return '—';
+      try { return new Date(ms).toLocaleString(); } catch (e) { return String(ms); }
+    };
+    const refreshAudit = () => {
+      if (!audit) return;
+      const b = _mcBridge();
+      if (!b || typeof b.getFloatingOverlayStatus !== 'function') {
+        audit.textContent = '当前页面未接入 Android 本地状态桥；无法读取悬浮审计。';
+        return;
+      }
+      try {
+        const st = JSON.parse(b.getFloatingOverlayStatus() || '{}');
+        audit.textContent = '状态审计：最近启动 ' + fmt(st.started_at) +
+          ' · 最近停止 ' + fmt(st.stopped_at) +
+          ' · 最近敏感页隐藏 ' + fmt(st.sensitive_hidden_at);
+      } catch (e) {
+        audit.textContent = '悬浮审计读取失败。';
+      }
+    };
     if (btn) {
       btn.onclick = () => {
         const b = _mcBridge();
@@ -759,9 +781,11 @@ function openFloatingOverlaySettings() {
             badge.className = 'mc-badge ' + (on ? 'mc-badge-ok' : 'mc-badge-off');
           }
           btn.textContent = on ? '关闭悬浮按钮' : '开启悬浮按钮';
+          refreshAudit();
         }, 500);
       };
     }
+    refreshAudit();
   }, 0);
 }
 

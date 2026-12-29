@@ -317,6 +317,21 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String getFloatingOverlayStatus() {
+            SharedPreferences prefs = getSharedPreferences("sases_overlay", Context.MODE_PRIVATE);
+            try {
+                JSONObject out = new JSONObject();
+                out.put("running", SasesFloatingOverlayService.isRunning());
+                out.put("started_at", prefs.getLong("started_at", 0));
+                out.put("stopped_at", prefs.getLong("stopped_at", 0));
+                out.put("sensitive_hidden_at", prefs.getLong("sensitive_hidden_at", 0));
+                return out.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
         public void setControllerAllowlist(String json) {
             SharedPreferences prefs = MainActivity.this.getSharedPreferences(
                     "sases_mobile_control", Context.MODE_PRIVATE);
