@@ -1,8 +1,8 @@
 {
-  "version": "1.25.99",
-  "versionCode": 125,
-  "url": "/static/downloads/sases-1.25.99.apk",
-  "size": 76935655,
-  "sha256": "3DA11A9F68C1B57599EFA8FB3D298BF9FD49E462F8B99B4531B7C86E2A2D9BD2",
-  "notes": "SASES 1.25.99: targeted failure diagnostics; red node state; build .136."
+  "version": "1.25.100",
+  "versionCode": 126,
+  "url": "/static/downloads/sases-1.25.100.apk",
+  "size": 76935803,
+  "sha256": "3165916DEEB17FA7CD23C39E597C6DCD58DF6F64CB9AF2874B56A28DF4D17385",
+  "notes": "SASES 1.25.100: node cache and failed-branch retry; build .137."
 }

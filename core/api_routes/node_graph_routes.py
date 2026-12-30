@@ -112,6 +112,7 @@ class RunBody(BaseModel):
     max_cost: float | None = None
     parent_run_id: str = ""
     conversation_id: int | None = None
+    reuse_cache: bool = False
 
 
 class AIDeliverBody(BaseModel):
@@ -692,7 +693,7 @@ async def run_graph_async(graph_uid: str, body: RunBody, user_id: int = Depends(
                     (run_id, graph_uid, user_id, "queued", time.strftime("%Y-%m-%dT%H:%M:%S"), str(body.parent_run_id or ""), body.conversation_id))
     async def _task():
         try:
-            await node_graph_run_service.run(user_id, _sid(user_id), graph_uid, body.dry_run, body.approve, body.max_cost, body.parent_run_id, body.conversation_id, run_id)
+            await node_graph_run_service.run(user_id, _sid(user_id), graph_uid, body.dry_run, body.approve, body.max_cost, body.parent_run_id, body.conversation_id, run_id, reuse_cache=bool(body.reuse_cache))
         except Exception as exc:
             import traceback; print("[run-async] " + traceback.format_exc())
             with db_cursor(commit=True) as cur:
@@ -705,7 +706,7 @@ async def run_graph_async(graph_uid: str, body: RunBody, user_id: int = Depends(
 @router.post("/{graph_uid}/run")
 async def run_graph(graph_uid: str, body: RunBody, user_id: int = Depends(_user)):
     try:
-        return await node_graph_run_service.run(user_id, _sid(user_id), graph_uid, body.dry_run, body.approve, body.max_cost, body.parent_run_id, body.conversation_id)
+        return await node_graph_run_service.run(user_id, _sid(user_id), graph_uid, body.dry_run, body.approve, body.max_cost, body.parent_run_id, body.conversation_id, reuse_cache=bool(body.reuse_cache))
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="graph not found") from exc
     except PermissionError as exc:

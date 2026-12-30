@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import secrets
 import time
@@ -12,6 +13,26 @@ from core.services import chat_service, node_graph_service, tool_policy
 
 def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _node_cache_key(node: dict, edges: list, existing_keys: dict) -> str:
+    """Stable cache key from node config and upstream cache keys."""
+    nid = str(node.get("id") or "")
+    upstream = []
+    for e in edges:
+        if str(e.get("to")) != nid:
+            continue
+        src = str(e.get("from") or "")
+        upstream.append((
+            src,
+            str(e.get("from_port") or e.get("from_slot") or ""),
+            str(e.get("to_port") or e.get("to_slot") or ""),
+            str(existing_keys.get(src) or ""),
+        ))
+    upstream.sort()
+    payload = [1, str(node.get("node_type") or ""), node.get("config") or {}, upstream]
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def _hex_mix(a: str, b: str, weight: float = 0.5) -> str:
@@ -41,10 +62,12 @@ def ensure_schema() -> None:
                 run_id TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT '',
                 result_json TEXT NOT NULL DEFAULT '{}',
+                cache_key TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL,
                 UNIQUE(graph_uid,node_id)
             )
         """)
+        _ensure_column(cur, "node_graph_results", "cache_key", "TEXT NOT NULL DEFAULT ''")
         cur.execute("""
             CREATE TABLE IF NOT EXISTS node_graph_runs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -305,7 +328,7 @@ def _report_node_failure(graph_uid: str, node_id: str, node_type: str, error: st
         pass
 
 
-async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool = True, approve: bool = False, max_cost: float | None = None, parent_run_id: str = "", conversation_id: int | None = None, run_id: str = "", group_depth: int = 0) -> dict:
+async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool = True, approve: bool = False, max_cost: float | None = None, parent_run_id: str = "", conversation_id: int | None = None, run_id: str = "", group_depth: int = 0, reuse_cache: bool = False) -> dict:
     g = node_graph_service.get_graph(owner_sases_id, graph_uid)
     if not g:
         raise KeyError("graph not found")
@@ -337,12 +360,24 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     results = []
     by_id_results = {}
     edges = (g.get("graph") or {}).get("edges") or []
+    cache_keys = {}
+    for _nid in order:
+        cache_keys[_nid] = _node_cache_key(nodes[_nid], edges, cache_keys)
+    previous_results = {}
+    if reuse_cache:
+        with db_cursor() as _cache_cur:
+            _prev_rows = _cache_cur.execute(
+                "SELECT node_id,status,result_json,cache_key FROM node_graph_results WHERE graph_uid=?",
+                (graph_uid,)).fetchall()
+            previous_results = {str(r["node_id"]): dict(r) for r in _prev_rows}
     status = "completed"
     parallel_done = set()
     # Independent agent/subagent roots can run as parallel child AGIs.
     agent_roots = [nid for nid in order
                    if nid not in parallel_done and str(nodes[nid].get("node_type") or "") in ("si.agent", "si.subagent")
                    and not any(str(e.get("to")) == str(nid) for e in edges)]
+    if reuse_cache:
+        agent_roots = []
     if len(agent_roots) > 1:
         async def _run_agent_root(nid):
             n = nodes[nid]; ntype = str(n.get("node_type") or "")
@@ -370,6 +405,8 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     geom_roots = [nid for nid in order
                   if nid not in parallel_done and str(nodes[nid].get("node_type") or "").startswith("si.3d.")
                   and not any(str(e.get("to")) == str(nid) for e in edges)]
+    if reuse_cache:
+        geom_roots = []
     if len(geom_roots) > 1:
         from core.services import geometry_service as _geom, node_job_service as _jobs
         async def _run_geom_root(nid):
@@ -407,6 +444,8 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     try:
         from core.services import node_graph_schedule_service as _sched
         _layers = _sched.layers(g.get("graph") or {})
+        if reuse_cache:
+            _layers = []
         for _layer in _layers:
             _ids = [x["id"] for x in _layer.get("nodes") or []]
             _ids = [x for x in _ids if x not in parallel_done]
@@ -439,6 +478,8 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     try:
         from core.services import node_graph_schedule_service as _sched2
         _layers2 = _sched2.layers(g.get("graph") or {})
+        if reuse_cache:
+            _layers2 = []
         for _layer in _layers2:
             _ids = [x["id"] for x in _layer.get("nodes") or [] if x["id"] not in parallel_done]
             if len(_ids) < 2:
@@ -496,6 +537,8 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     media_roots = [nid for nid in order
                    if nid not in parallel_done and str(nodes[nid].get("node_type") or "").startswith("si.media.")
                    and not any(str(e.get("to")) == str(nid) for e in edges)]
+    if reuse_cache:
+        media_roots = []
     if len(media_roots) > 1:
         from core.services import media_service as _media
         async def _run_media_root(nid):
@@ -518,6 +561,8 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     tool_roots = [nid for nid in order
                   if nid not in parallel_done and str(nodes[nid].get("node_type") or "") == "si.tool"
                   and not any(str(e.get("to")) == str(nid) for e in edges)]
+    if reuse_cache:
+        tool_roots = []
     if len(tool_roots) > 1:
         from core.services import tool_executor as _tools
         async def _run_tool_root(nid):
@@ -543,6 +588,28 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
             n = nodes[nid]
             ntype = str(n.get("node_type") or "")
             cfg = n.get("config") or {}
+            if reuse_cache:
+                _prev = previous_results.get(nid)
+                if (_prev and str(_prev.get("status") or "") == "ok"
+                        and str(_prev.get("cache_key") or "") == str(cache_keys.get(nid) or "")):
+                    _up_ok = True
+                    for _e in edges:
+                        if str(_e.get("to")) != str(nid):
+                            continue
+                        _src = by_id_results.get(str(_e.get("from")))
+                        if not _src or _src.get("ok") is False:
+                            _up_ok = False
+                            break
+                    if _up_ok:
+                        try:
+                            _cached = json.loads(_prev.get("result_json") or "{}")
+                        except Exception:
+                            _cached = None
+                        if isinstance(_cached, dict) and _cached.get("ok") is not False:
+                            _cached["cached"] = True
+                            by_id_results[nid] = _cached
+                            results.append(_cached)
+                            continue
             if ntype == "si.task":
                 results.append({"id": nid, "type": ntype, "ok": True})
                 continue
@@ -1032,8 +1099,8 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
     with db_cursor(commit=True) as cur:
         for r in results:
             if r.get("id"):
-                cur.execute("INSERT INTO node_graph_results(graph_uid,node_id,run_id,status,result_json,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(graph_uid,node_id) DO UPDATE SET run_id=excluded.run_id,status=excluded.status,result_json=excluded.result_json,updated_at=excluded.updated_at",
-                            (graph_uid, str(r.get("id")), run_id, "ok" if r.get("ok") else "failed", json.dumps(r, ensure_ascii=False), _now()))
+                cur.execute("INSERT INTO node_graph_results(graph_uid,node_id,run_id,status,result_json,cache_key,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(graph_uid,node_id) DO UPDATE SET run_id=excluded.run_id,status=excluded.status,result_json=excluded.result_json,cache_key=excluded.cache_key,updated_at=excluded.updated_at",
+                            (graph_uid, str(r.get("id")), run_id, "ok" if r.get("ok") else "failed", json.dumps(r, ensure_ascii=False), str(cache_keys.get(str(r.get("id"))) or ""), _now()))
     if charged:
         from core.services import credit_ledger_service as _ledger
         with db_cursor(commit=True) as cur:
@@ -1044,7 +1111,9 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
             _ledger.sync_user_projection_cur(cur, int(user_id))
     with db_cursor(commit=True) as cur:
         cur.execute("UPDATE node_graph_runs SET status=?,result_json=?,finished_at=? WHERE run_id=?", (status, json.dumps(results, ensure_ascii=False), _now(), run_id))
-    return {"graph_uid": graph_uid, "run_id": run_id, "status": status, "results": results, "charged": cost if charged else 0}
+    return {"graph_uid": graph_uid, "run_id": run_id, "status": status, "results": results,
+            "charged": cost if charged else 0,
+            "cached_count": sum(1 for x in results if isinstance(x, dict) and x.get("cached"))}
 
 
 def list_runs(user_id: int, graph_uid: str, limit: int = 20) -> list[dict]:
