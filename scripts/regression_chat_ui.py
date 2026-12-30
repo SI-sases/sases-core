@@ -104,10 +104,7 @@ def check_wisdom_layout(browser, token):
     page.wait_for_timeout(3500)
     page.evaluate("window.openWisdomMap && window.openWisdomMap()")
     page.wait_for_timeout(4000)
-    facility_labels = page.evaluate("""() => [...document.querySelectorAll('.wisdom-facility-node')]
-        .map(e => (e.innerText || '').trim())""")
-    for hidden in ("补给站", "进化站", "强化站", "结晶站"):
-        assert not any(hidden in label for label in facility_labels), (hidden, facility_labels)
+    assert page.locator(".wisdom-facility-node").count() == 0
     info = page.evaluate("""() => {
       const ns = [...document.querySelectorAll('.wisdom-user-node')];
       return {n: ns.length, pos: ns.map(e => ({x: e.offsetLeft, y: e.offsetTop})),
@@ -127,6 +124,24 @@ def check_wisdom_layout(browser, token):
     if info["n"]:
         assert before != after, (before, after)
     print("PASS wisdom-sky-layout-and-center")
+    ctx.close()
+
+
+def check_base_home(browser, token):
+    ctx = browser.new_context(viewport={"width": 900, "height": 900})
+    ctx.add_init_script("localStorage.setItem('sases_token', %s);" % json.dumps(token))
+    page = ctx.new_page()
+    page.goto(BASE + "/static/app.html", wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(3500)
+    page.evaluate("window.openWisdomMap && window.openWisdomMap()")
+    page.wait_for_timeout(3500)
+    page.locator("#map-yunchong-node").click()
+    page.wait_for_timeout(1500)
+    assert page.locator("#subpage-title").inner_text() == "基地"
+    assert page.locator(".base-station").count() == 6
+    assert page.locator(".base-bottom-nav button").count() == 4
+    assert page.locator(".yc-task-card").count() == 0
+    print("PASS base-home-six-stations-no-tasks")
     ctx.close()
 
 
@@ -371,6 +386,7 @@ def main():
         check_settings_reopen(browser, _tok)
         check_ui_regressions(browser, _tok)
         check_wisdom_layout(browser, _tok)
+        check_base_home(browser, _tok)
         check_overlay_audit(browser, _tok)
         check_real_explorers(browser, _tok)
         check_device_direction(browser, _tok)

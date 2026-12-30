@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 
 // ========== 基地总览页 ==========
-export async function openBaseOverview(returnAction) {
+async function openBaseOverviewLegacy(returnAction) {
   let overviewHtml = '';
   try {
     const data = await api.getBaseOverview();
@@ -116,6 +116,170 @@ export async function openBaseOverview(returnAction) {
   }
 
   setTimeout(bindFacilities, 100);
+}
+
+// ========== 基地主页（云宠战役） ==========
+const BASE_RESOURCE_ICONS = {
+  '阳光': '☀️', '能量石': '🔋', '进化石': '💎', '强化石': '⚒️',
+  '晶石': '🔮', '万能钥匙': '🔑', '觉醒之心': '❤️'
+};
+
+export async function openBaseOverview(returnAction) {
+  let facilities = [];
+  let resources = {};
+  let loadError = '';
+  try {
+    const data = await api.getBaseOverview();
+    facilities = data.facilities || [];
+    resources = data.resources || {};
+  } catch (e) {
+    loadError = e && e.message ? e.message : String(e);
+  }
+
+  const resourceKeys = Object.keys(resources);
+  const resourceHtml = resourceKeys.map(function (key) {
+    return `<div class="base-resource-chip"><span>${BASE_RESOURCE_ICONS[key] || '📦'}</span>
+      <b>${key}</b><span>${resources[key]}</span></div>`;
+  }).join('') || '<div class="base-resource-chip"><b>暂无资源</b></div>';
+
+  const daily = {};
+  facilities.forEach(function (f) {
+    if (f && f.output_resource && Number(f.output_per_hour) > 0) {
+      daily[f.output_resource] = (daily[f.output_resource] || 0) + Number(f.output_per_hour) * 24;
+    }
+  });
+  const productionHtml = Object.keys(daily).map(function (key) {
+    return `<div class="base-production-chip"><span>${BASE_RESOURCE_ICONS[key] || '📦'}</span>
+      <b>${key}</b><span>+${daily[key].toFixed(0)}/天</span></div>`;
+  }).join('') || '<div class="base-production-chip"><b>暂无产出</b></div>';
+
+  const positions = [
+    { x: 16, y: 28 }, { x: 45, y: 17 }, { x: 78, y: 27 },
+    { x: 22, y: 71 }, { x: 53, y: 56 }, { x: 82, y: 74 }
+  ];
+  const stationsHtml = facilities.map(function (f, i) {
+    const pos = positions[i % positions.length];
+    const rate = Number(f.output_per_hour) > 0 ? `+${Number(f.output_per_hour).toFixed(1)}/时` : '未产出';
+    return `<button class="base-station" data-facility-type="${f.facility_type}"
+        style="left:${pos.x}%;top:${pos.y}%;">
+        <span class="base-station-icon">${getFacilityIcon(f.facility_type)}</span>
+        <span class="base-station-name">${f.facility_type}</span>
+        <span class="base-station-meta">Lv.${f.level || 0} · ${rate}</span>
+      </button>`;
+  }).join('') || '<div class="base-map-empty">暂无基地站房</div>';
+
+  const contentHtml = `<div class="base-home">
+    <div class="base-home-head">
+      <div><div class="base-kicker">云宠战役</div><div class="base-home-title">基地</div></div>
+      <div class="base-home-sub">${facilities.length} 个站房 · 点击站房查看</div>
+    </div>
+    ${loadError ? `<div class="base-load-error">基地加载失败：${loadError}</div>` : ''}
+    <div class="base-resource-strip">${resourceHtml}</div>
+    <div class="base-production"><span class="base-production-title">每日产出</span>${productionHtml}</div>
+    <div class="base-map">
+      <div class="base-map-label">基地站房</div>
+      ${stationsHtml}
+    </div>
+    <div class="base-bottom-nav">
+      <button data-base-nav="base" class="active"><span>🏠</span>基地</button>
+      <button data-base-nav="characters"><span>🧙</span>角色大厅</button>
+      <button data-base-nav="pets"><span>🐾</span>宠物中心</button>
+      <button data-base-nav="warehouse"><span>📦</span>仓库</button>
+    </div>
+  </div>`;
+
+  window.openSubpage('基地', contentHtml, { showMore: false, returnAction: returnAction });
+
+  setTimeout(function () {
+    document.querySelectorAll('.base-station').forEach(function (el) {
+      el.onclick = function () {
+        const ftype = el.dataset.facilityType;
+        if (ftype && typeof openFacilityDetail === 'function') {
+          openFacilityDetail(ftype, () => openBaseOverview(returnAction));
+        }
+      };
+    });
+    document.querySelectorAll('[data-base-nav]').forEach(function (btn) {
+      btn.onclick = function () {
+        const tab = btn.dataset.baseNav;
+        if (tab === 'characters' && typeof window.openCharacterHall === 'function') {
+          window.openCharacterHall(() => openBaseOverview(returnAction));
+        } else if (tab === 'pets' && typeof window.openPetList === 'function') {
+          window.openPetList(() => openBaseOverview(returnAction));
+        } else if (tab === 'warehouse' && typeof window.openBaseWarehouse === 'function') {
+          window.openBaseWarehouse(() => openBaseOverview(returnAction));
+        } else {
+          openBaseOverview(returnAction);
+        }
+      };
+    });
+  }, 0);
+}
+
+export async function openCharacterHall(returnAction) {
+  let icons = [];
+  try {
+    const resp = await fetch('/static/assets/wisdom/users/manifest.json');
+    const data = await resp.json();
+    icons = data.icons || [];
+  } catch (e) {}
+  const camps = ['植物', '海洋', '动物', '虫群', '飞行', '冰基', '硅基'];
+  const rarities = ['C', 'B', 'A', 'S', 'SR', 'SSR', 'S', 'SSR', 'A', 'S', 'SR', 'SSR', 'S', 'SSR'];
+  const roles = icons.map(function (item, i) {
+    return {
+      id: String(item.id || ('yc_' + i)),
+      name: '云宠角色 ' + String(i + 1).padStart(2, '0'),
+      avatar: item.icon,
+      camp: camps[i % camps.length],
+      rarity: rarities[i % rarities.length]
+    };
+  });
+  const selected = localStorage.getItem('sases_yunchong_character') || (roles[0] ? roles[0].id : '');
+  const cards = roles.map(function (r) {
+    const on = r.id === selected;
+    return `<button class="yc-char-card ${on ? 'selected' : ''}" data-char-id="${r.id}">
+      <img src="${r.avatar}" alt="${r.name}" loading="lazy">
+      <span class="yc-char-name">${r.name}</span>
+      <span class="yc-char-meta">${r.camp} · ${r.rarity}</span>
+      ${on ? '<span class="yc-char-selected">当前</span>' : ''}
+    </button>`;
+  }).join('');
+  const current = roles.find(function (r) { return r.id === selected; });
+  const contentHtml = `<div class="yc-character-hall">
+    <div class="yc-character-head">
+      <div><div class="yc-character-kicker">云宠战役</div><div class="yc-character-title">角色大厅</div></div>
+      <div class="yc-character-current">${current ? '当前：' + current.name : '未选择'}</div>
+    </div>
+    <div class="yc-character-hint">用户选择自己的角色；未选择时显示推荐角色。角色不等同于真实探索者。</div>
+    <div class="yc-character-grid">${cards || '<div class="subpage-placeholder">暂无角色</div>'}</div>
+  </div>`;
+  window.openSubpage('角色大厅', contentHtml, { showMore: false, returnAction: returnAction });
+  setTimeout(function () {
+    document.querySelectorAll('.yc-char-card').forEach(function (card) {
+      card.onclick = function () {
+        localStorage.setItem('sases_yunchong_character', String(card.dataset.charId || ''));
+        openCharacterHall(returnAction);
+      };
+    });
+  }, 0);
+}
+
+export async function openBaseWarehouse(returnAction) {
+  let resources = {};
+  try {
+    const data = await api.getBaseOverview();
+    resources = data.resources || {};
+  } catch (e) {}
+  const cards = Object.keys(resources).map(function (key) {
+    return `<div class="base-warehouse-item"><span class="base-warehouse-icon">${BASE_RESOURCE_ICONS[key] || '📦'}</span>
+      <b>${key}</b><span>${resources[key]}</span></div>`;
+  }).join('') || '<div class="subpage-placeholder">仓库暂无资源</div>';
+  const contentHtml = `<div class="base-warehouse">
+    <div class="base-warehouse-title">仓库</div>
+    <div class="base-warehouse-hint">当前展示基地现有资源；物品/碎片模型后续扩展。</div>
+    <div class="base-warehouse-grid">${cards}</div>
+  </div>`;
+  window.openSubpage('仓库', contentHtml, { showMore: false, returnAction: returnAction });
 }
 
 // ========== 设施详情页 ==========
@@ -257,3 +421,5 @@ function getPetEmoji(camp, rarity) {
 
 window.openBaseOverview = openBaseOverview;
 window.openFacilityDetail = openFacilityDetail;
+window.openCharacterHall = openCharacterHall;
+window.openBaseWarehouse = openBaseWarehouse;

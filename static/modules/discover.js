@@ -679,7 +679,7 @@ function initWisdomCamera() {
   };
   // 节点/按钮上的 pointerdown 不启动画布拖拽，否则 setPointerCapture 会把 click 目标改成 canvas，节点点击被吞掉
   const mapInteractive = function (ev) {
-    return !!(ev.target && ev.target.closest && ev.target.closest('button, .map-node, .wisdom-user-node, .wisdom-facility-node, .wisdom-manifest-node, .wisdom-scene-object'));
+    return !!(ev.target && ev.target.closest && ev.target.closest('button, .map-node, .wisdom-user-node, .wisdom-facility-node, .wisdom-manifest-node, .wisdom-scene-object, .map-yunchong-node'));
   };
   const beginPan = function (ev) {
     pan = { x: ev.clientX - wisdomCam.x, y: ev.clientY - wisdomCam.y, startX: ev.clientX, startY: ev.clientY };
@@ -1020,31 +1020,6 @@ async function renderDemoNodes(mapData) {
   const demo = document.getElementById('map-demo-container');
   if (!demo) return;
   demo.innerHTML = '';
-  try {
-    const allFacilities = (await api.listBaseFacilities()).facilities || [];
-    // These four facilities belong to the YunChong base; the Wisdom map keeps
-    // only the Wisdom-facing facilities.
-    const ycFacilityNames = new Set(['补给站', '进化站', '强化站', '结晶站']);
-    const facilities = allFacilities.filter(function (f) {
-      return !ycFacilityNames.has(String(f.facility_type || ''));
-    }).slice(0, 4);
-    const fvp = sceneViewport();
-    const facilitySlot = function (kind, key, index) {
-      const ang = -Math.PI / 2 + index * (Math.PI * 2 / 4) + 0.18;
-      const radius = 190 + (index % 2) * 32;
-      return { left: fvp.centerX + Math.cos(ang) * radius, top: fvp.centerY + Math.sin(ang) * radius };
-    };
-    facilities.slice(0, 4).forEach(function (f, i) {
-      const renderEl = function () {
-        const el = document.createElement('div');
-        el.className = 'wisdom-facility-node';
-        el.innerHTML = '<b>🏪</b><span>' + String(f.facility_type || '基础设施') + '</span>';
-        el.onclick = function () { alert('基础设施 Demo：暂未开放实际产出'); };
-        return el;
-      };
-      sceneMount(demo, 'facility', f, i, 4, { sceneSlot: facilitySlot, render: renderEl });
-    });
-  } catch (e) {}
   try {
     const [recs, own] = await Promise.all([
       api.getNodeRecommendations().catch(function () { return { items: [] }; }),
@@ -1539,6 +1514,10 @@ function updateProcessStep(container, key, status, message) {
 
 // ==================== 云宠战役主页 ====================
 async function openYunchongCamp() {
+  if (typeof window.openBaseOverview === 'function') {
+    window.openBaseOverview(() => openWisdomMap());
+    return;
+  }
   let tasks = [];
   let refresh = null;
   try {
