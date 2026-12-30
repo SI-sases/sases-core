@@ -48,7 +48,6 @@ export function openSettings() {
       <div class="me-menu-item" id="set-node" onclick="window.openNodeIdentity && window.openNodeIdentity()"><span class="menu-label">${t('node_identity')}</span><span class="menu-value">${getNodeProfile() || t('node_not_set')}</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-cdk"><span class="menu-label">CDK 激活</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-mobile-control" onclick="window.openMobileControl && window.openMobileControl()"><span class="menu-label">手机控制</span><span class="menu-value" id="set-mobile-control-state">关闭</span><span class="menu-arrow">›</span></div>
-      <div class="me-menu-item" id="set-floating"><span class="menu-label">悬浮按钮</span><span class="menu-value">打开设置</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-remote-devices" onclick="window.openRemoteDevices && window.openRemoteDevices()"><span class="menu-label">远程设备</span><span class="menu-value" id="set-remote-devices-state">手机</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-restart"><span class="menu-label">${t('restart_service')}</span><span class="menu-arrow">›</span></div>
       <div class="me-menu-item" id="set-about"><span class="menu-label">${t('about_sases')}</span><span class="menu-arrow">›</span></div>
@@ -68,8 +67,6 @@ export function openSettings() {
     document.getElementById('set-privacy').onclick = openPrivacySettings;
     document.getElementById('set-language').onclick = openLanguageSettings;
     document.getElementById('set-node').onclick = openNodeIdentity;
-    const _setFloating = document.getElementById('set-floating');
-    if (_setFloating) _setFloating.onclick = openFloatingOverlaySettings;
     const _cdk = document.getElementById('set-cdk');
     if (_cdk) _cdk.onclick = async () => {
       const code = prompt('输入 CDK');
@@ -831,6 +828,7 @@ export function openMobileControl() {
           <span class="mc-badge ${overlayOn ? 'mc-badge-ok' : 'mc-badge-off'}" id="mc-overlay-badge">${overlayOn ? '开启' : (overlayAvailable ? '关闭' : '不可用')}</span>
         </div>
         <div class="mc-hint">需在系统设置中手动授权“显示在其他应用上层”；本页不会自动授权。悬浮按钮可拖动，点开显示打开/关闭。</div>
+        <div class="mc-hint" id="mc-overlay-audit"></div>
         <div class="mc-card-actions" style="margin-top:8px;">
           <button class="mc-btn mc-btn-primary" id="mc-overlay-toggle" ${overlayAvailable ? '' : 'disabled'}>${overlayOn ? '关闭悬浮按钮' : '开启悬浮按钮'}</button>
         </div>
@@ -908,6 +906,28 @@ export function openMobileControl() {
         setTimeout(openMobileControl, 400);
       };
     }
+    const overlayAudit = document.getElementById('mc-overlay-audit');
+    const refreshOverlayAudit = () => {
+      if (!overlayAudit) return;
+      const b = _mcBridge();
+      const fmt = (ms) => {
+        if (!ms) return '—';
+        try { return new Date(ms).toLocaleString(); } catch (e) { return String(ms); }
+      };
+      if (!b || typeof b.getFloatingOverlayStatus !== 'function') {
+        overlayAudit.textContent = '当前页面未接入 Android 本地状态桥；无法读取悬浮审计。';
+        return;
+      }
+      try {
+        const st = JSON.parse(b.getFloatingOverlayStatus() || '{}');
+        overlayAudit.textContent = '状态审计：最近启动 ' + fmt(st.started_at) +
+          ' · 最近停止 ' + fmt(st.stopped_at) +
+          ' · 最近敏感页隐藏 ' + fmt(st.sensitive_hidden_at);
+      } catch (e) {
+        overlayAudit.textContent = '悬浮审计读取失败。';
+      }
+    };
+    refreshOverlayAudit();
     const toggle = document.getElementById('mc-toggle');
     if (toggle && control.available) {
       toggle.onchange = () => {

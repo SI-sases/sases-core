@@ -146,9 +146,12 @@ def check_overlay_audit(browser, token):
     page.wait_for_timeout(3500)
     page.evaluate("window.openSettings && window.openSettings()")
     page.wait_for_timeout(700)
-    page.locator("#set-floating").click()
-    page.wait_for_timeout(800)
-    audit = page.locator("#set-floating-audit").inner_text()
+    assert page.locator("#set-floating").count() == 0, "old overlay settings entry must be removed from Settings"
+    page.evaluate("window.closeSubpage && window.closeSubpage()")
+    page.wait_for_timeout(300)
+    page.evaluate("window.openMobileControl && window.openMobileControl()")
+    page.wait_for_timeout(1200)
+    audit = page.locator("#mc-overlay-audit").inner_text()
     assert "最近启动" in audit and "最近停止" in audit and "最近敏感页隐藏" in audit, audit
     print("PASS overlay-audit-status")
     ctx.close()
