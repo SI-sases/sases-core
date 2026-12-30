@@ -344,6 +344,16 @@ async def graph_results(graph_uid: str, user_id: int = Depends(_user)):
     return {"results": node_graph_run_service.get_results(graph_uid)}
 
 
+@router.get("/{graph_uid}/failures")
+async def graph_failures(graph_uid: str, node_id: str = Query(""), error: str = Query(""),
+                         user_id: int = Depends(_user)):
+    g = node_graph_service.get_graph(_sid(user_id), graph_uid)
+    if not g:
+        raise HTTPException(status_code=404, detail="graph not found")
+    from ..services import node_graph_diagnostic_service
+    return node_graph_diagnostic_service.collect(user_id, _sid(user_id), graph_uid, node_id, error)
+
+
 @router.get("/{graph_uid}/quote")
 async def quote_graph(graph_uid: str, user_id: int = Depends(_user)):
     g = node_graph_service.get_graph(_sid(user_id), graph_uid)
@@ -440,9 +450,24 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             cur.execute("UPDATE node_graphs SET conversation_id=? WHERE graph_uid=?", (int(cid), graph_uid))
     _migrate_node_chat(int(cid), graph_uid, _sid(user_id))
     before_version = g.get("version")
+    _planner_text = body.content
+    try:
+        _ref_ids = [str(r.get("id") or "") for r in (body.references or [])
+                    if isinstance(r, dict) and r.get("id")]
+        _failure_words = ("报错", "错误", "失败", "修复", "有问题", "不输出", "没输出", "中断", "异常")
+        _wants_diag = any(w in str(body.content or "") for w in _failure_words)
+        if _wants_diag or _ref_ids:
+            from ..services import node_graph_diagnostic_service
+            _diag = node_graph_diagnostic_service.collect(
+                user_id, _sid(user_id), graph_uid, _ref_ids[0] if _ref_ids else "", "")
+            _fail_ids = {str(x.get("id") or "") for x in (_diag.get("failures") or [])}
+            if _diag.get("has_failure") and (_wants_diag or any(x in _fail_ids for x in _ref_ids)):
+                _planner_text += "\n【最近运行失败诊断】\n" + str(_diag.get("summary") or "")[:2500]
+    except Exception as exc:
+        print("[graph-chat] diagnostic context failed: " + str(exc))
     try:
         _proposal = await node_graph_intent_service.propose(
-            user_id, _sid(user_id), graph_uid, body.content,
+            user_id, _sid(user_id), graph_uid, _planner_text,
             body.attachments or [], body.references or [], body.agent_id or "")
         _ops = _proposal.get("ops") or []
     except Exception as exc:

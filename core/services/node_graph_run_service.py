@@ -549,7 +549,10 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
             if ntype == "si.output":
                 upstream = _upstream_map(nid, edges, by_id_results)
                 if not upstream:
-                    raise ValueError("si.output requires an input")
+                    results.append({"id": nid, "type": ntype, "ok": False,
+                                    "error": "si.output requires an input (upstream failed or disconnected)"})
+                    status = "partial"
+                    continue
                 src = next(iter(upstream.values()))
                 source = src.get("result")
                 final = {"source_id": src.get("id"), "source_type": src.get("type"), "final": source}
@@ -889,7 +892,10 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
                 from core.services import game_character_library as _characters
                 item = _characters.get(ntype)
                 if not item:
-                    raise ValueError("unknown character node: " + ntype)
+                    results.append({"id": nid, "type": ntype, "ok": False,
+                                    "error": "unknown character node: " + ntype})
+                    status = "partial"
+                    continue
                 row = {"id": nid, "type": ntype, "ok": True,
                        "result": {"kind": "character", "id": item["id"], "name": item["name"],
                                   "avatar": item["avatar"]}}
@@ -1018,8 +1024,11 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
                 continue
             results.append({"id": nid, "type": ntype, "ok": True, "skipped": True})
     except Exception as exc:
-        status = "failed"
-        results.append({"ok": False, "error": str(exc)[:300]})
+        _fatal_id = str(locals().get("nid") or "")
+        _fatal_type = str(locals().get("ntype") or "")
+        status = "partial" if any(isinstance(x, dict) and x.get("ok") for x in results) else "failed"
+        results.append({"id": _fatal_id, "type": _fatal_type, "ok": False,
+                        "error": str(exc)[:300], "fatal": True})
     with db_cursor(commit=True) as cur:
         for r in results:
             if r.get("id"):
