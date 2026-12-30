@@ -25,3 +25,12 @@ def test_normalize_bad_items_skipped():
     env = normalize("assistant", "x", ["bad", None], [None, 1])
     assert env["attachments"] == []
     assert env["references"] == []
+
+
+def test_normalize_keeps_file_reference_path():
+    env = normalize(
+        "user", "x", [],
+        [{"id": "f1", "type": "file", "title": "白皮书", "path": "uploads/a.txt", "kind": "file"}],
+    )
+    assert env["references"][0]["path"] == "uploads/a.txt"
+    assert env["references"][0]["kind"] == "file"

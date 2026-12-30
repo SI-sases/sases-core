@@ -81,6 +81,11 @@ def plan(goal: str, registry, base_url: str = "http://127.0.0.1:8001",
             text = text.strip("`").replace("json\n", "", 1).strip()
         data = json.loads(text)
         steps = data.get("steps") if isinstance(data, dict) else []
+        if not steps:
+            result = _fallback(goal)
+            result["error"] = "planner returned no steps; fallback used"
+            result["steps"] = _normalize(result["steps"], goal, base_url, registry, max_steps)
+            return result
         steps = _normalize(steps, goal, base_url, registry, max_steps)
         steps = _normalize_browser_args(steps)
         steps = _prefer_browser_tools(steps, goal)

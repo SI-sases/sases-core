@@ -21,6 +21,19 @@ CLIENT_ROOT_FILES = ROOT_FILES + ("启动SASES.vbs",)
 SERVER_ROOT_FILES = ROOT_FILES
 CLIENT_DIRS = tuple(d for d in ROOT_DIRS if d != "wireguard")
 SERVER_DIRS = tuple(d for d in ROOT_DIRS if d != "launcher")
+# Admin/dev-only operations must stay on the server side, never in client updates.
+CLIENT_DEV_SCRIPTS = {
+    "check_failover_ready.py", "check_node_versions.py", "cloud_reporter.py",
+    "deploy_remote_b_f15.ps1", "feedback_relay.py", "feedback_watch.py",
+    "fence_gate_smoke.py", "guangzhou_bootstrap.ps1", "hive_audit.py",
+    "hive_failover_recover.py", "hive_failover_watchdog.py", "hive_fence_lease.py",
+    "local_remote_download.py", "local_remote_download2.py",
+    "local_remote_download_public.py", "local_worker_autostart.ps1",
+    "node_watch.py", "ops_host_snapshot.py", "peer_pull_standby.py",
+    "project_hive_alerts.py", "project_incidents.py", "run_hive_eval.py",
+    "screen_agent.py", "standby_sync_check.py", "start_local_stack.ps1",
+    "upload_chunked.py",
+}
 
 
 def _role_layout(role: str):
@@ -43,6 +56,8 @@ def _skip_dir(base_dir: str, dirname: str) -> bool:
 
 def _skip_file(dirname: str, name: str) -> bool:
     if name.endswith((".bak", ".bak2")) or ".bak-" in name or ".bak_" in name:
+        return True
+    if name.endswith(".broken") or ".broken_" in name:
         return True
     if name.startswith(("recover_once.bak", "recover_agent_once.bak")):
         return True
@@ -78,6 +93,8 @@ def build(root: str, out: str, version: str, build_id: str, role: str = "both") 
                         continue
                     path = os.path.join(base, name)
                     arc = os.path.relpath(path, root)
+                    if role == "client" and os.path.dirname(arc) == "scripts" and name in CLIENT_DEV_SCRIPTS:
+                        continue
                     zf.write(path, arc)
     return
 
