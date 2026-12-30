@@ -76,7 +76,7 @@ async def run_fast(user_id: int, conversation_id: int, goal: str,
                                skill_ids=skill_ids, mcp_ids=mcp_ids)
     from core.harness_runtime import harness_runtime
     from .tool_visibility import visible
-    tools = sorted(harness_runtime.list_tools(), key=lambda t: getattr(t, "module_id", "") or "")
+    tools = sorted(harness_runtime.list_all_tools(), key=lambda t: getattr(t, "module_id", "") or "")
     if allowed_tool_ids:
         allow = set(str(x) for x in allowed_tool_ids)
         tools = [t for t in tools if getattr(t, "module_id", "") in allow]

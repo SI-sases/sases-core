@@ -8,7 +8,8 @@ from core import config
 from core import auth_service
 
 def _keyword_match_tool(query: str):
-    tools = harness_runtime.list_tools()
+    from core.services.tool_visibility import visible
+    tools = visible(harness_runtime.list_all_tools())
     query_lower = query.lower()
 
     for tool in tools:
@@ -30,9 +31,13 @@ def _keyword_match_tool(query: str):
     return None
 
 def _llm_select_tool(query: str, user_id=None) -> Optional[str]:
-    tools = harness_runtime.list_tools()
+    from core.services.tool_selector import select_tool_ids
+    from core.services.tool_visibility import visible
+    tools = visible(harness_runtime.list_all_tools())
     if not tools:
         return None
+    selected_ids = select_tool_ids(query, tools, limit_extra=8)
+    tools = [t for t in tools if t.module_id in selected_ids]
 
     tool_descriptions = []
     for tool in tools:

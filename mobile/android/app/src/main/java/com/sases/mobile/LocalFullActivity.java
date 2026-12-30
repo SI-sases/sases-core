@@ -58,7 +58,6 @@ public class LocalFullActivity extends Activity {
                     showWebView();
                     // 自身更新检查：异步、静默失败，不阻塞启动。
                     selfUpdate.checkOnStartup();
-                    maybePromptAccessibilityRecovery();
                 } else {
                     status.setText("本地 SASES 启动失败");
                 }

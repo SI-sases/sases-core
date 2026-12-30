@@ -219,7 +219,7 @@ def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=
     from core.harness_runtime import harness_runtime
     from .fast_agent import tool_schema
     from .tool_visibility import visible
-    tools = sorted(harness_runtime.list_tools(), key=lambda t: getattr(t, "module_id", "") or "")
+    tools = sorted(harness_runtime.list_all_tools(), key=lambda t: getattr(t, "module_id", "") or "")
     if os.environ.get("SASES_TOOL_TIER") == "core":
         _core = {
             "file_read", "file_write", "file_replace_range", "dir_tree", "grep_code",
@@ -281,18 +281,27 @@ def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=
     if mcp_ids:
         try:
             from . import mcp_client
+            from .tool_selector import select_mcp_entries
+            _mcp_entries = []
             for sid_tool in mcp_ids:
                 sid, _, tool = str(sid_tool).partition(":")
                 meta = mcp_client.get_tool_meta(int(sid), tool) if tool else None
                 if meta:
-                    schemas.append({
-                        "type": "function",
-                        "function": {
-                            "name": "mcp." + str(sid) + "." + tool,
-                            "description": (meta.get("description") or "")[:200],
-                            "parameters": meta.get("input_schema") or {"type": "object", "properties": {}},
-                        },
+                    _mcp_entries.append({
+                        "name": "mcp." + str(sid) + "." + tool,
+                        "description": (meta.get("description") or "")[:200],
+                        "parameters": meta.get("input_schema") or {"type": "object", "properties": {}},
                     })
+            _mcp_limit = max(1, int(os.getenv("SASES_MCP_TOOL_LIMIT", "8") or 8))
+            for _entry in select_mcp_entries(goal, _mcp_entries, _mcp_limit):
+                schemas.append({
+                    "type": "function",
+                    "function": {
+                        "name": _entry["name"],
+                        "description": _entry["description"],
+                        "parameters": _entry["parameters"],
+                    },
+                })
         except Exception as _e_mcp:
             print("[mcp] schema load failed: " + str(_e_mcp))
     if str(mode or "") == "strict" and multi_agent:

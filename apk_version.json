@@ -1,8 +1,8 @@
 {
-  "version": "1.25.101",
-  "versionCode": 127,
-  "url": "/static/downloads/sases-1.25.101.apk",
-  "size": 76937099,
-  "sha256": "801F7D562B55F1EC6A895555106F4C58981FD62599DC549F771B1B0C85E43FFA",
-  "notes": "SASES 1.25.101: node editor chat progress stream; build .139."
+  "version": "1.25.102",
+  "versionCode": 128,
+  "url": "/static/downloads/sases-1.25.102.apk",
+  "size": 76938255,
+  "sha256": "E434DD68F6AFF19BB5A1F10F6B8EC91E6BD9F8033F0AEE8B2474534DB1E6EE81",
+  "notes": "SASES 1.25.102: preview fix, accessibility prompt removal, registration governance; build .140."
 }

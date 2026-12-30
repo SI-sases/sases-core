@@ -14,8 +14,8 @@ android {
         applicationId "com.sases.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 127
-        versionName "1.25.101"
+        versionCode 128
+        versionName "1.25.102"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters 'arm64-v8a', 'x86_64'

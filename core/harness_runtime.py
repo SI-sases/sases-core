@@ -12,6 +12,25 @@ EXTENSION_TOOL_IDS = {
     "delete_block", "split_block", "ssh_exec", "harness_reload",
 }
 
+# Compatibility for manifests created before tier was mandatory.  These are
+# the 56 tools that were exposed as core on 2026-12-31.  New tools MUST declare
+# tier explicitly; a missing tier now defaults to extension and is discovered
+# only by the selector/search path.
+LEGACY_CORE_TOOL_IDS = frozenset({
+    "api_call", "app_launch", "archive_extract", "base64-codec", "clipboard_write",
+    "dir_tree", "fake_async", "feedback_inbox", "file_read", "file_replace_range",
+    "file_write", "git_ops", "graph_get", "graph_patch", "graph_run", "grep_code",
+    "http_async", "http_download", "input_keys", "input_paste", "input_type",
+    "json-formatter", "mobile_get_state", "mobile_get_ui", "mobile_input_text",
+    "mobile_key", "mobile_launch_app", "mobile_long_press", "mobile_screenshot",
+    "mobile_scroll", "mobile_swipe", "mobile_tap", "mobile_wait_for", "read_user_doc",
+    "run_python", "sases_task", "screen_agent", "screen_capture", "screen_click",
+    "screen_type", "screen_vision", "search_tools", "smart_edit", "string-utils",
+    "subagent", "test_run", "text-stats", "todo_write", "unit-converter",
+    "verify_claim", "verify_evidence", "verify_patch", "verify_syntax", "verify_ui",
+    "web_fetch", "window_focus",
+})
+
 # 默认允许的权限集合（安全权限）
 def _enrich_response(resp: ToolInvokeResponse) -> ToolInvokeResponse:
     """P1-2: 兼容旧工具，把结果归一化成 data/display/artifacts。"""
@@ -131,7 +150,13 @@ class HarnessRuntime:
                 continue
             if manifest.id == 'file_patch':
                 continue
-            tier = getattr(manifest, 'tier', 'core') or 'core'
+            _fields_set = getattr(manifest, 'model_fields_set', None)
+            if _fields_set is None:
+                _fields_set = getattr(manifest, '__fields_set__', set())
+            if 'tier' in _fields_set and getattr(manifest, 'tier', ''):
+                tier = getattr(manifest, 'tier', '') or 'extension'
+            else:
+                tier = 'core' if manifest.id in LEGACY_CORE_TOOL_IDS else 'extension'
             if tier == 'core' and manifest.id in EXTENSION_TOOL_IDS:
                 tier = 'extension'
             if tier == 'extension' and not include_extension:

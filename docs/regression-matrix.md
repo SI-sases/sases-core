@@ -183,3 +183,7 @@ REGRESSION_OK
 | R-125 | commander 工具清单按需化 | 代码/工具回归 | PASS | 56 个工具/3957 字符缩为 19 个/1308 字符；允许搜索扩展 |
 | R-126 | 节点编辑器聊天进度流 | 真实浏览器/SSE | PASS | /chat/main/stream 返回 status/result；Playwright Edge 捕获 SSE 200、进度条显示、无 pageerror；1.25.101/HZ .139 |
 | R-127 | 节点编辑器聊天进度流客户端 | 前端回归 | PASS | transport 支持 SSE，404/405 同步回退；聊天面板显示进度；交互仍走 planner-first；1.25.101/HZ .139 |
+| R-128 | 最终输出节点预览 | 真实浏览器/预览回归 | PASS | 修复 graph.nodes→graph.graph.nodes；final 数据提取；游戏输出预览显示 2 个角色卡片；1.25.102/HZ .140 |
+| R-129 | 移除无障碍自动弹窗/通知 | Android 构建/源码回归 | PASS | 启动页不再自动弹窗，后台不再自动通知，更新后不再置位；设置页手动状态保留；1.25.102 |
+| R-130 | 新工具默认 extension | 注册治理单测 | PASS | 新 manifest 默认 extension；旧 56 个核心工具兼容保留；agent/commander/fast_agent/协调器使用全池+选择；1.25.102/HZ .140 |
+| R-131 | MCP 工具目标限流 | 注册治理单测 | PASS | MCP 工具按目标上限选择（默认 8），不再整批 schema 注入；1.25.102/HZ .140 |

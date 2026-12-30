@@ -30,7 +30,7 @@ def tool_slim_report(days: int = 30, user_id: int = Depends(get_current_user_id)
     history = tool_usage_service.historical_counts()
     rows = []
     try:
-        tools = harness_runtime.harness_runtime.list_tools()
+        tools = harness_runtime.harness_runtime.list_all_tools()
     except Exception:
         tools = []
     for t in tools:
@@ -43,7 +43,7 @@ def tool_slim_report(days: int = 30, user_id: int = Depends(get_current_user_id)
         rows.append({
             "tool_id": mid,
             "name": getattr(t, "name", "") or "",
-            "core": mid not in harness_runtime.EXTENSION_TOOL_IDS,
+            "core": getattr(t, "tier", "extension") == "core",
             "calls": calls,
             "historical_calls": hist,
             "success_rate": u.get("success_rate") or 0.0,

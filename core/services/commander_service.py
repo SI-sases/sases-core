@@ -96,7 +96,7 @@ async def execute_commander_task(
 def _get_available_tools() -> List[Dict[str, Any]]:
     """获取所有可用的 Harness 工具（仅安全权限）"""
     tools = []
-    for tool in harness_runtime.list_tools():
+    for tool in harness_runtime.list_all_tools():
         # 只返回没有危险权限的工具
         if any(p in harness_runtime.__class__.__dict__.get("DANGEROUS_PERMISSIONS", set()) for p in tool.permissions):
             continue
@@ -119,10 +119,24 @@ async def _generate_plan(task_text: str, available_tools: List[Dict[str, Any]]) 
         ...
     ]
     """
+    if available_tools:
+        try:
+            from types import SimpleNamespace
+            from .tool_selector import select_tool_ids
+            _wrapped = [SimpleNamespace(
+                module_id=str(t.get("module_id") or ""),
+                name=str(t.get("name") or ""),
+                description=str(t.get("description") or ""),
+                aliases=[],
+            ) for t in available_tools]
+            _selected = select_tool_ids(task_text, _wrapped, limit_extra=8)
+            available_tools = [t for t in available_tools if str(t.get("module_id") or "") in _selected]
+        except Exception as _e_sel:
+            print("[commander-service] tool selection failed: " + str(_e_sel))
     tools_desc = "无可用工具"
     if available_tools:
         tools_lines = []
-        for t in available_tools[:10]:  # 最多展示 10 个
+        for t in available_tools[:12]:
             tools_lines.append(f"- {t['module_id']}: {t['name']} — {t['description'][:60]}")
         tools_desc = "\n".join(tools_lines)
 

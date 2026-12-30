@@ -38,3 +38,9 @@
 - 需要更多能力时动态发现并补 schema，不能靠“猜工具”或砍掉能力。
 - 尊重权限过滤、工具可见性和审批；`SASES_DYNAMIC_TOOLS=0` 可作为回滚开关。
 - 优化必须用真实模型/真实 agent 调用验证，不只做静态 import。
+
+## 2026-12-31 工具注册治理补充
+
+- Harness 工具共 67 个：56 个旧核心工具通过兼容清单保留，11 个 extension；新工具未声明 tier 默认 extension。
+- agent/commander/fast_agent/协调器候选池改为全工具池，初始仍按目标选择；MCP 默认最多 8 个 schema。
+- 新节点默认 user/private；节点规划器继续使用详情检索+压缩索引。

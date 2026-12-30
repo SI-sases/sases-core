@@ -120,7 +120,6 @@ public class SasesBackgroundService extends Service {
                 }
             }, "SASESBackgroundLocalRuntime").start();
         }
-        maybeShowAccessibilityRecoveryNotification();
         return START_STICKY;
     }
 

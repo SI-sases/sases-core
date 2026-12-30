@@ -104,6 +104,24 @@ def select_tool_ids(goal: str, tools: list, limit_extra: int = 6,
     return selected
 
 
+def select_mcp_entries(goal: str, entries: list[dict], limit: int = 8) -> list[dict]:
+    """Bound external MCP schemas by relevance; never inject a whole server."""
+    items = list(entries or [])
+    if len(items) <= max(0, int(limit)):
+        return items
+    terms = _terms(goal)
+    query = str(goal or "").strip().lower()
+
+    def score(item):
+        hay = (str(item.get("name") or "") + " " + str(item.get("description") or "")).lower()
+        value = sum(4 for t in terms if t in hay)
+        if query and query in hay:
+            value += 8
+        return value
+
+    return sorted(items, key=lambda x: (score(x), str(x.get("name") or "")), reverse=True)[:max(0, int(limit))]
+
+
 def search_result_tool_ids(messages: list, start: int = 0) -> set[str]:
     """Collect ids returned by search_tools results in this run only."""
     names = {}

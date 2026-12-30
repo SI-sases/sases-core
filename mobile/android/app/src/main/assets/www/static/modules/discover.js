@@ -955,7 +955,7 @@ function openWisdomAddNode() {
       el.onclick = function () {
         if (el.dataset.add === 'editor') {
           
-          window.openSubpage('节点编辑器', '<div class="embedded-editor"><iframe class="node-editor-frame" id="node-editor-frame" src="/static/node_editor.html?embed=1&v=20261231-node-chat-stream" title="节点编辑器"></iframe><div class="embedded-editor-bar"><div class="embedded-editor-capsules"><button data-embed="agi">✨ AGI</button><button data-embed="nodes">＋ 节点</button><button data-embed="run">▶ 运行</button></div><input id="embedded-editor-cmd" placeholder="直接说你要做什么"><button id="embedded-editor-send">发送</button></div></div>', { fullscreen: true, showMore: false, replacePrevious: true, returnAction: () => openWisdomMap() });
+          window.openSubpage('节点编辑器', '<div class="embedded-editor"><iframe class="node-editor-frame" id="node-editor-frame" src="/static/node_editor.html?embed=1&v=20261231-node-preview" title="节点编辑器"></iframe><div class="embedded-editor-bar"><div class="embedded-editor-capsules"><button data-embed="agi">✨ AGI</button><button data-embed="nodes">＋ 节点</button><button data-embed="run">▶ 运行</button></div><input id="embedded-editor-cmd" placeholder="直接说你要做什么"><button id="embedded-editor-send">发送</button></div></div>', { fullscreen: true, showMore: false, replacePrevious: true, returnAction: () => openWisdomMap() });
           setTimeout(function () {
             const send = document.getElementById('embedded-editor-send');
             const input = document.getElementById('embedded-editor-cmd');

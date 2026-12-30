@@ -15,7 +15,7 @@ class ModuleManifest(BaseModel):
     aliases: List[str] = []
     params: Dict[str, Any] = {}
     cost: Dict[str, Any] = {}
-    tier: str = "core"
+    tier: str = "extension"
     category: str = "general"
 
 class ToolDefinition(BaseModel):
@@ -30,7 +30,7 @@ class ToolDefinition(BaseModel):
     aliases: List[str] = []
     params: Dict[str, Any] = {}
     cost: Dict[str, Any] = {}
-    tier: str = "core"
+    tier: str = "extension"
     category: str = "general"
 
 class ToolInvokeRequest(BaseModel):
