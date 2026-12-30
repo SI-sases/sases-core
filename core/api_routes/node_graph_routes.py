@@ -480,7 +480,8 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
     quote = ("【节点编辑器上下文】graph_uid=" + graph_uid +
              "\n当前图：" + json.dumps(g.get("graph") or {}, ensure_ascii=False)[:6000] +
              "\n本对话的节点图修改由 SASES 的目录感知规划器优先处理。"
-             "这里只做解释、澄清或缺口说明；不要写代码文件、独立 HTML 或源码，也不要声称可调用不存在的 graph_get/graph_patch/graph_run 工具。")
+             "这里只做解释、澄清或缺口说明；不要写代码文件、独立 HTML 或源码，也不要声称可调用不存在的 graph_get/graph_patch/graph_run 工具。"
+             "\n只读发现工具：node.catalog（实时节点类型/端口/配置）、node.gaps（当前图开放缺口）。")
     try:
         from ..services import node_gap_service
         _gaps = node_gap_service.list_open(_sid(user_id), graph_uid, limit=5)

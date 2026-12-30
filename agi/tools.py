@@ -129,6 +129,58 @@ def version(args: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def node_catalog(args: dict[str, Any]) -> dict[str, Any]:
+    """Read the live node-editor catalog without relying on a static markdown list."""
+    try:
+        from core.services import node_catalog_service, node_spec_service
+        from core.services.node_catalog_service import OFFICIAL
+        descriptions = {str(uid): str(desc) for uid, _title, desc in OFFICIAL}
+        owner = str(args.get("owner_sases_id") or "").strip()
+        query = str(args.get("query") or "").strip().lower()
+        limit = max(1, min(int(args.get("limit") or 80), 200))
+        nodes = node_catalog_service.list_nodes(owner)
+        out = []
+        for n in nodes:
+            uid = str(n.get("node_uid") or "")
+            title = str(n.get("title") or "")
+            scope = str(n.get("scope") or "")
+            description = str(descriptions.get(uid) or n.get("description") or "")
+            if query and query not in (uid + " " + title + " " + scope + " " + description).lower():
+                continue
+            out.append({"node_uid": uid, "title": title, "scope": scope,
+                        "description": description,
+                        "ports": node_spec_service.ports_for(uid),
+                        "config_fields": n.get("config_fields") or []})
+            if len(out) >= limit:
+                break
+        return {"ok": True, "count": len(out), "nodes": out,
+                "note": "Live node catalog. Prefer these existing types; if none fits, report a node gap."}
+    except Exception as exc:  # noqa: BLE001 - tool result envelope
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def node_gaps(args: dict[str, Any]) -> dict[str, Any]:
+    """List open node gaps for one graph; read-only."""
+    try:
+        from core.db import db_cursor
+        from core.services import node_gap_service
+        graph_uid = str(args.get("graph_uid") or "").strip()
+        owner = str(args.get("owner_sases_id") or "").strip()
+        if not graph_uid:
+            return {"ok": False, "error": "graph_uid is required"}
+        if not owner:
+            with db_cursor() as cur:
+                row = cur.execute("SELECT owner_sases_id FROM node_graphs WHERE graph_uid=?", (graph_uid,)).fetchone()
+            owner = str(row["owner_sases_id"] if row else "")
+        if not owner:
+            return {"ok": False, "error": "graph not found"}
+        limit = max(1, min(int(args.get("limit") or 20), 100))
+        return {"ok": True, "graph_uid": graph_uid, "owner_sases_id": owner,
+                "gaps": node_gap_service.list_open(owner, graph_uid, limit=limit)}
+    except Exception as exc:  # noqa: BLE001 - tool result envelope
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
 def task_list(args: dict[str, Any]) -> dict[str, Any]:
     base = str(args.get("base_url") or "http://127.0.0.1:8001").rstrip("/")
     token = str(args.get("token") or "")
@@ -480,6 +532,10 @@ def build_default_registry() -> ToolRegistry:
                                    hidden=tool_id.startswith("local.")))
     registry.register(ToolSpec("node.health", health, "read", frozenset({"main", "sub"}),
                                "Read /health from a SASES node", hidden=True))
+    registry.register(ToolSpec("node.catalog", node_catalog, "read", frozenset({"main", "sub"}),
+                               "List live node-editor node types, ports and config fields; use before requesting new nodes"))
+    registry.register(ToolSpec("node.gaps", node_gaps, "read", frozenset({"main", "sub"}),
+                               "List open node capability gaps for a node graph"))
     def workflow_run(args: dict) -> dict:
         steps = args.get("steps")
         if not isinstance(steps, list) or not steps:
