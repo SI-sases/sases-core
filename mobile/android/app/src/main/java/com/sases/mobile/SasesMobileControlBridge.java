@@ -507,7 +507,8 @@ public class SasesMobileControlBridge {
         if (!(context instanceof Activity)) return false;
         final Activity activity = (Activity) context;
         Intent request = SasesScreenCapture.buildRequestIntent(activity);
-        Log.d("SASES_SHOT", "requestScreenshotPermission intent=" + (request != null));
+        Log.e("SASES_SHOT", "requestScreenshotPermission context=" + context.getClass().getName()
+                + " intent=" + (request != null));
         if (request == null) return false;
         activity.runOnUiThread(() -> {
             try {

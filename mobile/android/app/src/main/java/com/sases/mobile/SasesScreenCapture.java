@@ -66,7 +66,7 @@ public class SasesScreenCapture {
 
     /** 用户同意后回传 resultCode / data。 */
     public boolean onActivityResult(Context ctx, int resultCode, Intent data) {
-        android.util.Log.d("SASES_SHOT", "SasesScreenCapture onActivityResult result=" + resultCode + " data=" + (data != null));
+        android.util.Log.e("SASES_SHOT", "SasesScreenCapture onActivityResult result=" + resultCode + " data=" + (data != null));
         if (resultCode != Activity.RESULT_OK || data == null) {
             authorized = false;
             return false;
@@ -84,9 +84,11 @@ public class SasesScreenCapture {
             }
             projection = mgr.getMediaProjection(resultCode, data);
             if (projection == null) {
+                android.util.Log.e("SASES_SHOT", "getMediaProjection returned null");
                 authorized = false;
                 return false;
             }
+            android.util.Log.e("SASES_SHOT", "getMediaProjection ok");
             WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
             DisplayMetrics dm = new DisplayMetrics();
             if (wm != null && wm.getDefaultDisplay() != null) {
@@ -103,6 +105,7 @@ public class SasesScreenCapture {
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     imageReader.getSurface(), null, null);
             authorized = true;
+            android.util.Log.e("SASES_SHOT", "authorized " + width + "x" + height);
             return true;
         } catch (Throwable t) {
             android.util.Log.e("SASES_SHOT", "MediaProjection setup failed", t);

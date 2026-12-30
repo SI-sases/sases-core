@@ -809,26 +809,36 @@ REGRESSION_OK
 - 用户重新开启无障碍后仍返回 `E_SCREEN_CAPTURE_UNAUTHORIZED`；根因是 LocalFullActivity 的 NativeBridge 缺少 H5 所需的三个 bridge 方法。
 - 1.25.85 修复后，H5 手机控制页显示“申请截图权限”，`SasesScreenCaptureService` 在前台运行，页面状态显示“已授权”；但 agent bridge 仍返回 `E_SCREEN_CAPTURE_UNAUTHORIZED`，系统 `dumpsys media_projection` 为 null。
 
-结论：
+结论（最终）：
 
 - 截图工具的安全边界已实现并可验证 fail-closed；
 - 屏幕录制授权入口已在本地完整页补齐；
-- 已授权 MediaProjection 截图仍未验证成功，属于未决问题，不能用一次 H5 页面状态替代；
-- 不绕过系统授权弹窗。
+- 1.25.84/1.25.85 的失败是 H5 旧页面状态或用户未完成系统弹窗，不是 Python bridge 单独错误；
+- 1.25.86 用户完成系统 MediaProjection 弹窗后：
+  - 系统显示 `(com.sases.mobile): TYPE_SCREEN_CAPTURE`；
+  - `mobile_screenshot` 返回 `ok=true`、`source=MediaProjection`、PNG 220113 字节；
+  - mock agent 最终 SCREENSHOT_OK；
+- 1.25.87 新增本地 `/uploads/...` GET；HZ 临时禁用时返回 PNG 220113 字节，本地附件/截图 URL 可读；
+- 未绕过系统授权弹窗。
+
+历史失败记录：
+
+- 重新打开 H5 手机控制页后徽标显示“未授权”，先前“已授权”为旧页面状态；
+- 1.25.85 系统弹窗后仍无活动 MediaProjection，agent bridge 返回 `E_SCREEN_CAPTURE_UNAUTHORIZED`；
+- R-85/R-86 为当时 BLOCKED 记录，已由 R-87/R-88 的后续真机验收覆盖。
 
 ## 下一步
 
-1. 继续定位 H5 已显示授权但 agent bridge 仍 unauthorized 的原因，并完成已授权截图真机验收；
-2. 完成 P1-3 完整验收；不得把 HZ URL、凭据或桌面路径写入客户端。
+1. 完成 P1-3 完整验收；不得把 HZ URL、凭据或桌面路径写入客户端。
 
 ## 边界
 
 - S1-S3 模块、S4a import 链、S4b1 provider adapter、S4b2a runtime shell、S4b2b 离线接线、S4b2c 手机 bridge 工具、S4b3/b4 运行时与上下文模块、S4b5 附件上下文、S4b7 问题/异步服务已落地；
 - 离线 agent_loop 已通过 mock provider 与真实 DeepSeek 的端到端验收；
-- harness_runtime 注册 9 个 provider-safe `mobile_*` 工具 + 内置 `ask_user_question`；
+- harness_runtime 注册 10 个 provider-safe `mobile_*` 工具 + 内置 `ask_user_question`；
 - `SASES_MOBILE_AGENT_LOOP` 现已默认开启；设 0 可回滚到 `E_OFFLINE_AGENT_UNAVAILABLE`；
 - `agent_question_service` 与离线 `/agent/questions/{id}/answer`、同 run 恢复已接通；H5 问题卡事件已进 APK；
-- 真机已安装 1.25.85；桌面→手机 `agent.task`、无 HZ 绑定的本地 agent、mobile_state Java bridge、未授权 tap 拒绝、授权 launch_app/snapshot/tap/set_text/key/swipe/scroll/long_press、离线图片上传+本地 agent 视觉闭环、离线 ask→answer 同 run 恢复真机通过；
-- `mobile_screenshot` 工具已加入（14 tools）并验证 fail-closed；已授权 MediaProjection 截图仍未验证成功；
+- 真机已安装 1.25.87；桌面→手机 `agent.task`、无 HZ 绑定的本地 agent、mobile_state Java bridge、未授权 tap 拒绝、授权 launch_app/snapshot/tap/set_text/key/swipe/scroll/long_press、离线图片上传+本地 agent 视觉闭环、离线 ask→answer 同 run 恢复真机通过；
+- `mobile_screenshot` 工具（14 tools）已通过 fail-closed、敏感页/授权边界与已授权 MediaProjection 真机验收；本地 uploads GET 路由已通过；
 - 未绕过系统安装确认；
 - 不触碰生产积分账本/Hive 拓扑/凭据。

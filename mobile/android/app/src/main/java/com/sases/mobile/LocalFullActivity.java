@@ -70,6 +70,8 @@ public class LocalFullActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == SasesScreenCapture.REQUEST_CODE) {
+            Log.e("SASES_SHOT", "LOCALFULL_ONRESULT request=" + requestCode
+                    + " result=" + resultCode + " data=" + (data != null));
             SasesScreenCapture.getInstance().onActivityResult(this, resultCode, data);
         }
     }

@@ -124,6 +124,9 @@ REGRESSION_OK
 | R-83 | mobile_screenshot 注册/授权边界 | 1.25.84 + 真机本地 agent | PASS | 14 tools；无障碍不可用时 E_UNAVAILABLE；MediaProjection 未授权时 E_SCREEN_CAPTURE_UNAUTHORIZED；均不伪造 |
 | R-84 | 本地页屏幕录制授权入口 | 1.25.85 + H5 手机控制页 | PASS | H5 显示“申请截图权限”；ScreenCaptureService 前台运行；但 agent bridge 仍读取到未授权 |
 | R-85 | 真机 MediaProjection 截图 | 1.25.85 + 用户声明授权 | BLOCKED | 系统 dumpsys media_projection=null；agent bridge 返回 E_SCREEN_CAPTURE_UNAUTHORIZED；未验证成功截图 |
+| R-86 | 屏幕录制授权回调 | 真机 1.25.85 + 系统弹窗点“立即开始” | BLOCKED | 重新打开手机控制页显示“未授权”；系统弹窗后仍无活动 MediaProjection；onActivityResult/setup 未完成 |
+| R-87 | 真机已授权 MediaProjection 截图 | 1.25.86 + 系统弹窗点“立即开始” | PASS | 系统显示 (com.sases.mobile): TYPE_SCREEN_CAPTURE；mobile_screenshot ok=true，PNG 220113 字节，source=MediaProjection；HZ 已恢复 |
+| R-88 | 手机本地 uploads GET | 1.25.87 + HZ 临时禁用 | PASS | /uploads/screenshot_...png 返回 PNG 220113；本地附件 URL 可读；HZ 已恢复 |
 
 已知边界：
 
