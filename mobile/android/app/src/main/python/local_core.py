@@ -32,6 +32,7 @@ _wisdom_snapshot = None
 _wisdom_sync_thread_started = False
 _content_poll_started = False
 _remote_hz_credit_sync_started = False
+_remote_hz_model_sync_started = False
 _remote_hz_snapshot_sync_started = False
 _message_hub_sync_started = False
 _MESSAGE_HUB_LOCK = threading.Lock()
@@ -2021,6 +2022,29 @@ def _remote_hz_credit_sync_loop():
         except Exception:
             pass
         time.sleep(60)
+
+
+def _remote_hz_model_sync_loop():
+    while True:
+        try:
+            row = _remote_hz_row()
+            if row and row.get("url") and row.get("enabled"):
+                token = _secure_decrypt(row.get("token_encrypted") or "")
+                if token:
+                    from core.services import account_model_sync
+                    account_model_sync.sync_account_models(_local_user, token, str(row.get("url")))
+        except Exception:
+            pass
+        time.sleep(60)
+
+
+def start_remote_hz_model_sync_loop():
+    """Keep account API model configs in sync with HZ while the app is alive."""
+    global _remote_hz_model_sync_started
+    if _remote_hz_model_sync_started:
+        return
+    _remote_hz_model_sync_started = True
+    threading.Thread(target=_remote_hz_model_sync_loop, daemon=True).start()
 
 
 def start_remote_hz_credit_sync_loop():

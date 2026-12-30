@@ -199,11 +199,18 @@ def sync_local_base(local_user_id: int, hub_token: str, hub_base: str,
     local_base = (local_base or _local_base()).rstrip("/")
     device_id, changes = _collect(local_user_id, local_base)
     fingerprint = _fingerprint(changes)
+    account_models = {"pushed": 0, "pulled": 0, "ok": False}
+    try:
+        from . import account_model_sync
+        account_models = account_model_sync.sync_account_models(local_user_id, hub_token, hub_base)
+    except Exception as exc:
+        account_models["error"] = (str(exc) or type(exc).__name__)[:300]
     if previous_fingerprint and fingerprint == previous_fingerprint:
         _heartbeat(hub_base, hub_token, device_id)
         return {"device_id": device_id, "applied": 0, "revision": None, "skipped": True,
                 "skipped_count": len(changes), "fingerprint": fingerprint,
-                "collections": _collection_counts(changes)}
+                "collections": _collection_counts(changes),
+                "account_models": account_models}
 
     name = socket.gethostname() or "desktop"
     hub_headers = {"Authorization": "Bearer " + hub_token}
@@ -230,7 +237,8 @@ def sync_local_base(local_user_id: int, hub_token: str, hub_base: str,
     skipped_count = int(result.get("skipped") or 0)
     return {"device_id": device_id, "applied": applied, "revision": result.get("revision"),
             "skipped": bool(skipped_count and applied == 0), "skipped_count": skipped_count,
-            "fingerprint": fingerprint, "collections": _collection_counts(changes)}
+            "fingerprint": fingerprint, "collections": _collection_counts(changes),
+            "account_models": account_models}
 
 
 def _status_locked(state: dict | None) -> dict:
@@ -286,7 +294,8 @@ def _watch_loop(local_user_id: int, state: dict) -> None:
                 state["last_sync_at"] = _now()
                 state["last_error"] = ""
                 state["last_result"] = {k: result.get(k) for k in
-                                        ("device_id", "applied", "revision", "skipped", "fingerprint")}
+                                        ("device_id", "applied", "revision", "skipped", "fingerprint",
+                                         "account_models")}
                 state["fingerprint"] = result.get("fingerprint") or previous or ""
         except Exception as exc:  # keep the watcher alive unless the token is dead
             text = str(exc)

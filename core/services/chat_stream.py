@@ -25,7 +25,9 @@ async def stream_chat(user_id: int, conversation_id: int, content: str, quote_co
 
     messages = [{
         "role": "system",
-        "content": BASE_SYSTEM + "\n【角色：聊天】简洁中文直接回答；不要输出计划、JSON 或工具调用。",
+        "content": BASE_SYSTEM + "\n【角色：聊天】简洁中文直接回答；不要输出计划、JSON 或工具调用。"
+                   "\n【主 AGI 交互】用户闲聊时自然回应，不主动把闲聊转成情感角色扮演或任务；"
+                   "用户明确提出目标时，按主 AGI 的检索/执行/子 AGI 编排流程推进，不把可自行完成的工作反推给用户。",
     }] + hist
     try:
         from . import skill_service

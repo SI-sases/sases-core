@@ -2011,6 +2011,7 @@ def start(www_dir=None, db_path=None, port=8765):
     local_core.init(_DB)
     local_core.start_wisdom_sync_loop()
     local_core.start_remote_hz_credit_sync_loop()
+    local_core.start_remote_hz_model_sync_loop()
     local_core.start_remote_hz_snapshot_sync_loop()
     hive_receiver.start()
     _CORE = local_core

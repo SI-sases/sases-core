@@ -73,13 +73,22 @@ def generate_sases_id() -> str:
     alphabet = string.ascii_lowercase + string.digits
     return "sases_" + ''.join(secrets.choice(alphabet) for _ in range(8))
 
+def _api_key_fernet():
+    from cryptography.fernet import Fernet
+    key = base64.urlsafe_b64encode(hashlib.sha256(("sases-api-key-v2:" + str(SECRET_KEY)).encode()).digest())
+    return Fernet(key)
+
 def encrypt_api_key(api_key: str) -> str:
-    # 当前为简单 base64，后续可升级为 Fernet
-    return base64.b64encode(api_key.encode()).decode()
+    if not api_key:
+        return ""
+    return "v2:" + _api_key_fernet().encrypt(str(api_key).encode()).decode()
 
 def decrypt_api_key(encrypted: str) -> str:
-    # 对应 base64 解码
-    return base64.b64decode(encrypted.encode()).decode()
+    value = str(encrypted or "")
+    if value.startswith("v2:"):
+        return _api_key_fernet().decrypt(value[3:].encode()).decode()
+    # Legacy rows used base64 before the versioned Fernet format.
+    return base64.b64decode(value.encode()).decode()
 
 def normalize_provider(provider: str) -> str:
     """将供应商名称标准化，兼容大小写、空格、连字符等"""

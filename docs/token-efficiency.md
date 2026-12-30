@@ -44,3 +44,9 @@
 - Harness 工具共 67 个：56 个旧核心工具通过兼容清单保留，11 个 extension；新工具未声明 tier 默认 extension。
 - agent/commander/fast_agent/协调器候选池改为全工具池，初始仍按目标选择；MCP 默认最多 8 个 schema。
 - 新节点默认 user/private；节点规划器继续使用详情检索+压缩索引。
+
+## 2026-12-31 主 AGI 提示与交互
+
+- 旧 `COMMANDER_SYSTEM_PROMPT` 约 21,319 字符，只在旧 `SASES_SWARM_PLAN=1`/`SASES_AGENT_LOOP=0` 回退使用；当前默认主链 `agent_loop` 不依赖。
+- 已压缩为约 5,840 字符（含 `BASE_SYSTEM`），保留三段式与 `---STEPS---` 输出契约。
+- 主 AGI 增加执行契约：用户委托→主 AGI→子 AGI，自然表达，情感/角色扮演不替代执行；桌面与手机同步。

@@ -3,7 +3,7 @@ import json
 import secrets
 import string
 from ..db import db_cursor
-from ..security import encrypt_api_key
+from ..security import encrypt_api_key, decrypt_api_key
 
 PROVIDER_CAPABILITIES = {
     'deepseek': {'supports_vision': True, 'supports_image_edit': False, 'supports_video': False},
@@ -56,6 +56,89 @@ def get_user_models(user_id: int):
         """, (user_id,))
         rows = cur.fetchall()
     return [dict(row) for row in rows]
+
+def export_account_models(user_id: int) -> list[dict]:
+    """Export API models (including a decrypted key) for an authenticated account sync."""
+    with db_cursor() as cur:
+        rows = cur.execute(
+            "SELECT id,name,provider,api_key_encrypted,node_url,model_name,capabilities "
+            "FROM model_configs WHERE user_id=? AND model_type='api' ORDER BY created_at,id",
+            (int(user_id),),
+        ).fetchall()
+    out = []
+    for row in rows:
+        item = dict(row)
+        if str(item.get("name") or "") == "启动器配置":
+            continue
+        try:
+            item["api_key"] = decrypt_api_key(str(item.pop("api_key_encrypted") or ""))
+        except Exception:
+            item["api_key"] = ""
+        item.pop("api_key_encrypted", None)
+        item["model_type"] = "api"
+        out.append(item)
+    return out
+
+
+def import_account_models(user_id: int, models: list[dict]) -> dict:
+    """Upsert API models from another device for this account.
+
+    The HZ bearer token is the authority. IDs are stable so a model keeps the
+    same identity on every device; an existing ID owned by another user is
+    rejected rather than overwritten.
+    """
+    imported = 0
+    skipped = 0
+    with db_cursor(commit=True) as cur:
+        for raw in models or []:
+            if not isinstance(raw, dict):
+                skipped += 1
+                continue
+            mid = str(raw.get("id") or "").strip()
+            name = str(raw.get("name") or "").strip()
+            if not mid or not name:
+                skipped += 1
+                continue
+            if name == "启动器配置":
+                skipped += 1
+                continue
+            existing = cur.execute(
+                "SELECT id,user_id,api_key_encrypted FROM model_configs WHERE id=?", (mid,)
+            ).fetchone()
+            if existing and int(existing["user_id"]) != int(user_id):
+                skipped += 1
+                continue
+            provider = str(raw.get("provider") or "").strip() or None
+            model_name = str(raw.get("model_name") or "").strip() or None
+            node_url = str(raw.get("base_url") or raw.get("node_url") or "").strip() or None
+            caps = raw.get("capabilities")
+            if isinstance(caps, (dict, list)):
+                caps = json.dumps(caps, ensure_ascii=False)
+            caps = str(caps or "").strip() or json.dumps(
+                PROVIDER_CAPABILITIES.get(str(provider or "").lower(), DEFAULT_CAPABILITIES.copy()),
+                ensure_ascii=False,
+            )
+            encrypted = ""
+            if raw.get("api_key"):
+                encrypted = encrypt_api_key(str(raw.get("api_key")))
+            if existing:
+                fields = ["name=?", "model_type='api'", "provider=?", "node_url=?", "model_name=?", "capabilities=?"]
+                params = [name, provider, node_url, model_name, caps]
+                if encrypted:
+                    fields.append("api_key_encrypted=?")
+                    params.append(encrypted)
+                params.extend([mid, int(user_id)])
+                cur.execute("UPDATE model_configs SET " + ",".join(fields) +
+                            " WHERE id=? AND user_id=?", tuple(params))
+            else:
+                cur.execute(
+                    "INSERT INTO model_configs(id,user_id,model_type,name,provider,api_key_encrypted,"
+                    "node_url,model_name,capabilities) VALUES(?,?, 'api', ?, ?, ?, ?, ?, ?)",
+                    (mid, int(user_id), name, provider, encrypted, node_url, model_name, caps),
+                )
+            imported += 1
+    return {"imported": imported, "skipped": skipped}
+
 
 def update_model_share(user_id: int, model_id: str, is_shared: int, visibility: str, price: float):
     """更新模型共享设置"""

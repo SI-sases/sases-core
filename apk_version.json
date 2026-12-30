@@ -1,8 +1,8 @@
 {
-  "version": "1.25.102",
-  "versionCode": 128,
-  "url": "/static/downloads/sases-1.25.102.apk",
-  "size": 76938255,
-  "sha256": "E434DD68F6AFF19BB5A1F10F6B8EC91E6BD9F8033F0AEE8B2474534DB1E6EE81",
-  "notes": "SASES 1.25.102: preview fix, accessibility prompt removal, registration governance; build .140."
+  "version": "1.25.103",
+  "versionCode": 129,
+  "url": "/static/downloads/sases-1.25.103.apk",
+  "size": 76921871,
+  "sha256": "601E3AA058BE5B8636C49B5DF1970B4971765AB21C4352A356BEA296E638A0DE",
+  "notes": "SASES 1.25.103: account model/credit sync; main AGI contract; build .141."
 }

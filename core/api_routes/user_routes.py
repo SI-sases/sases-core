@@ -53,6 +53,15 @@ async def get_user_profile(user_info = Depends(get_current_user)):
             raise HTTPException(status_code=404, detail="用户不存在")
         data = dict(row)
         try:
+            from ..services import hub_credit_service
+            _hz = hub_credit_service.get_balance(_uid)
+            if _hz is not None:
+                data["credits"] = _hz.get("balance", data.get("credits", 0))
+                data["credit_source"] = _hz.get("source", "hz_readonly")
+                data["credit_as_of"] = _hz.get("as_of", "")
+        except Exception:
+            pass
+        try:
             from ..services import identity_avatars
             data["avatar_url"] = identity_avatars.get(cur, "user", _uid)
             data["ai_avatar_url"] = identity_avatars.get(cur, "ai", _uid)

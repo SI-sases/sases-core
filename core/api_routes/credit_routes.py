@@ -40,6 +40,13 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 
 @router.get("/balance")
 async def get_balance(user_id: int = Depends(get_current_user)):
+    try:
+        from ..services import hub_credit_service
+        hz = hub_credit_service.get_balance(user_id)
+        if hz is not None:
+            return hz
+    except Exception:
+        pass
     balance = credit_service.get_balance(user_id)
     if balance is None:
         raise HTTPException(status_code=404, detail="用户不存在")

@@ -106,6 +106,20 @@ async def list_models(user_id: int = Depends(get_current_user)):
     models = model_service.get_user_models(user_id)
     return {"models": models}
 
+class AccountModelsBody(BaseModel):
+    models: list = []
+
+
+@router.get("/account/export")
+async def account_model_export(user_id: int = Depends(get_current_user)):
+    return {"models": model_service.export_account_models(user_id)}
+
+
+@router.post("/account/import")
+async def account_model_import(body: AccountModelsBody, user_id: int = Depends(get_current_user)):
+    return model_service.import_account_models(user_id, body.models)
+
+
 @router.patch("/{model_id}/share")
 async def update_share_settings(model_id: str, body: UpdateShareRequest, user_id: int = Depends(get_current_user)):
     model_service.update_model_share(
