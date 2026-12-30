@@ -827,6 +827,24 @@ REGRESSION_OK
 - 1.25.85 系统弹窗后仍无活动 MediaProjection，agent bridge 返回 `E_SCREEN_CAPTURE_UNAUTHORIZED`；
 - R-85/R-86 为当时 BLOCKED 记录，已由 R-87/R-88 的后续真机验收覆盖。
 
+## P1-2 overlay 真机启停
+
+真机 1.25.87：
+
+```text
+SYSTEM_ALERT_WINDOW: allow
+H5 手机控制页：滑动到“悬浮按钮”区域
+点击“开启悬浮按钮”
+→ SasesFloatingOverlayService 运行
+→ mc-overlay-badge=开启 / mc-overlay-toggle=关闭悬浮按钮
+点击“关闭悬浮按钮”
+→ 服务停止 / badge=关闭
+再次点击“开启悬浮按钮”
+→ 服务恢复 / badge=开启
+```
+
+前台服务、Audit 状态、权限来源与停止路径均已真机验证；未绕过系统悬浮权限。
+
 ## 下一步
 
 1. 完成 P1-3 完整验收；不得把 HZ URL、凭据或桌面路径写入客户端。
@@ -840,5 +858,6 @@ REGRESSION_OK
 - `agent_question_service` 与离线 `/agent/questions/{id}/answer`、同 run 恢复已接通；H5 问题卡事件已进 APK；
 - 真机已安装 1.25.87；桌面→手机 `agent.task`、无 HZ 绑定的本地 agent、mobile_state Java bridge、未授权 tap 拒绝、授权 launch_app/snapshot/tap/set_text/key/swipe/scroll/long_press、离线图片上传+本地 agent 视觉闭环、离线 ask→answer 同 run 恢复真机通过；
 - `mobile_screenshot` 工具（14 tools）已通过 fail-closed、敏感页/授权边界与已授权 MediaProjection 真机验收；本地 uploads GET 路由已通过；
+- P1-2 overlay 权限 allow、前台服务启停与 H5 badge 真机通过；
 - 未绕过系统安装确认；
 - 不触碰生产积分账本/Hive 拓扑/凭据。
