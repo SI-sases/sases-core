@@ -1,10 +1,11 @@
 """Local node workspace endpoints."""
 import io
 import os
+from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
@@ -143,6 +144,35 @@ async def public_content(node_uid: str):
         return node_workspace_service.read_public_content(node_uid)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="content unavailable") from exc
+
+
+@router.get("/game-audio/{node_uid}")
+async def public_game_audio(node_uid: str):
+    try:
+        published = node_workspace_service.read_public_content(node_uid)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="content unavailable") from exc
+    content = published.get("content") or {}
+    if str(content.get("type") or "") != "game":
+        raise HTTPException(status_code=404, detail="not a game node")
+    audio = ((content.get("game") or {}).get("audio") or {})
+    artifact_id = str(audio.get("artifact_id") or "")
+    if not artifact_id:
+        raise HTTPException(status_code=404, detail="game has no audio")
+    from ..services import node_job_service
+    art = node_job_service.get_artifact(artifact_id)
+    if not art:
+        raise HTTPException(status_code=404, detail="audio artifact missing")
+    fmt = str(art.get("format") or audio.get("format") or "").lower()
+    mime = {"wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac",
+            "ogg": "audio/ogg", "m4a": "audio/mp4", "aac": "audio/aac"}.get(fmt)
+    if not mime:
+        raise HTTPException(status_code=404, detail="unsupported audio format")
+    path = Path(str(art.get("path") or "")).resolve()
+    root = Path("data/artifacts").resolve()
+    if not path.is_file() or root not in path.parents:
+        raise HTTPException(status_code=404, detail="audio file unavailable")
+    return FileResponse(str(path), media_type=mime, filename=path.name)
 
 
 @router.get("/content/{node_uid}")

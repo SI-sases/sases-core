@@ -1,8 +1,8 @@
 {
-  "version": "1.25.97",
-  "versionCode": 123,
-  "url": "/static/downloads/sases-1.25.97.apk",
-  "size": 76934767,
-  "sha256": "1EBDCF216FA69DC2BA22A605DF03AA93B11CCEB736824777F073E5EAA6CDC739",
-  "notes": "SASES 1.25.97: node workflow restore; planner-first graph chat; file/result entries; build .132."
+  "version": "1.25.98",
+  "versionCode": 124,
+  "url": "/static/downloads/sases-1.25.98.apk",
+  "size": 76935519,
+  "sha256": "62DC7E5A58727169F02A2CB5635E36B562EBC1ADD41BA2ED44B56AC39033F3CB",
+  "notes": "SASES 1.25.98: game audio loop; chat composer; build .133."
 }

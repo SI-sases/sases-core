@@ -79,6 +79,7 @@ OFFICIAL = OFFICIAL + (
     ("si.game.button", "游戏按钮", "游戏：按钮节点"),
     ("si.game.nav", "游戏导航", "游戏：底部/侧边导航"),
     ("si.game.station", "基地站房", "游戏：站房展示节点"),
+    ("si.game.audio", "游戏音乐", "游戏：把音乐节点音频接入游戏循环播放"),
 ) + tuple(
     (item["node_uid"], item["name"], "云宠角色库：只有身份和头像")
     for item in game_character_library.CHARACTERS

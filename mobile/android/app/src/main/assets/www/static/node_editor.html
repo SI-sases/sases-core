@@ -152,6 +152,10 @@ footer textarea#cmd,.chat-panel textarea#cmd{color:#eaf2ff!important;-webkit-tex
   <div class="chat-head" id="chatHead" title="拖动移动，双击复位"><b>对话过程</b><span id="chatCount" class="chat-count">0</span><span id="chatTokens" class="chat-tokens">0 tokens</span><button id="chatPin" title="固定 / 取消固定">📌</button><button id="chatClose" title="收起">×</button></div>
   <div id="chatBody" class="chat-body chat-messages"></div>
   <div id="chatQuoteBar" class="quote-bar" hidden></div>
+  <div class="chat-compose" style="display:flex;gap:6px;padding:8px;border-top:1px solid #1c2740;background:#0c1425">
+    <textarea id="chatCmd" rows="2" placeholder="对主 AGI 说…" style="flex:1;resize:vertical;min-height:38px;max-height:120px;background:#111a2e;color:#eaf2ff;border:1px solid #244064;border-radius:8px;padding:7px 9px;font-size:12px"></textarea>
+    <button id="chatSend" type="button" style="align-self:flex-end">发送</button>
+  </div>
   <div id="chatResize" class="chat-resize" title="拖动缩放"></div>
 </div>
 <main><aside><input id="paletteSearch" placeholder="搜索节点" style="width:100%;box-sizing:border-box;background:#111a2e;border:1px solid #2a3b5f;color:#fff;border-radius:6px;padding:5px 8px;font-size:12px;margin-bottom:8px"><h3>官方节点</h3><div id="official"></div><h3>我的组件 <button id="newUserNode" class="ghost" style="float:right;font-size:11px" title="创建可复用的自定义节点">＋ 新建组件</button></h3><div id="mine"></div></aside><section><div id="emptyHint" style="position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);text-align:center;color:#8fa3c8;pointer-events:none;z-index:2"><div style="font-size:22px;color:#fff;margin-bottom:8px">直接说你要做什么</div><div>例如：帮我做一个读取日志并总结的节点</div></div><svg id="canvas"><g id="camera"></g></svg><div id="minimapPanel" class="mini-panel"><div class="mini-head" id="minimapHead" title="拖动移动"><b>小地图</b><button id="miniPin" title="固定 / 取消固定">📌</button><button id="miniClose" title="关闭">×</button></div><canvas id="minimap" width="180" height="120"></canvas></div><footer>
@@ -308,8 +312,11 @@ async function persistChat(role,text,attachments,quote){
  }catch(e){}
 }
 
-function chatOpen(){const p=document.getElementById('chatPanel');if(!p)return;p.hidden=false;if(typeof FloatingPanels!=='undefined')FloatingPanels.open('chat');chatUnread=0;const u=document.getElementById('chatUnread');if(u)u.textContent='0';document.getElementById('chatToggle').classList.remove('has-unread');const b=document.getElementById('chatBody');if(b)b.scrollTop=b.scrollHeight;}
+function chatOpen(){const p=document.getElementById('chatPanel');if(!p)return;p.hidden=false;if(typeof FloatingPanels!=='undefined')FloatingPanels.open('chat');chatUnread=0;const u=document.getElementById('chatUnread');if(u)u.textContent='0';document.getElementById('chatToggle').classList.remove('has-unread');const b=document.getElementById('chatBody');if(b)b.scrollTop=b.scrollHeight;const cc=document.getElementById('chatCmd');if(cc)cc.focus();}
 function chatClose(){const p=document.getElementById('chatPanel');if(p)p.hidden=true;if(typeof FloatingPanels!=='undefined')FloatingPanels.close('chat');}
+function sendChatComposer(){const c=document.getElementById('chatCmd');if(!c)return;const v=c.value.trim();if(!v)return;const cmd=document.getElementById('cmd');if(!cmd)return;cmd.value=v;const send=document.getElementById('send');if(send)send.click();c.value='';}
+const _chatSendBtn=document.getElementById('chatSend');if(_chatSendBtn)_chatSendBtn.onclick=sendChatComposer;
+const _chatCmd=document.getElementById('chatCmd');if(_chatCmd)_chatCmd.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();sendChatComposer();}});
 let chatAttachments=[];
 function renderAttachBar(){
  const bar=document.getElementById('attachBar');if(!bar)return;bar.innerHTML='';

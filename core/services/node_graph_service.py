@@ -47,6 +47,8 @@ def _default_node_config(node_type: str) -> dict:
         return {"items": [{"label": "基地", "action": "base"}]}
     if node_type == "si.game.station":
         return {"facility_type": "补给站"}
+    if node_type == "si.game.audio":
+        return {"loop": True, "volume": 0.7}
     return {}
 
 

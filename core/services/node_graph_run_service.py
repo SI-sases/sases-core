@@ -973,6 +973,23 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
                 by_id_results[nid] = row
                 results.append(row)
                 continue
+            if ntype == "si.game.audio":
+                up = _upstream_map(nid, edges, by_id_results)
+                src = ((up.get("audio") or {}).get("result") or {})
+                try:
+                    _volume = max(0.0, min(1.0, float(cfg.get("volume", 0.7))))
+                except Exception:
+                    _volume = 0.7
+                _loop = str(cfg.get("loop", True)).strip().lower() not in ("0", "false", "no", "off")
+                audio = {"kind": "audio", "loop": _loop, "volume": _volume}
+                if isinstance(src, dict):
+                    for _key in ("artifact_id", "format"):
+                        if src.get(_key):
+                            audio[_key] = src[_key]
+                row = {"id": nid, "type": ntype, "ok": True, "result": audio}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
             if ntype == "si.game.root":
                 up = _upstream_map(nid, edges, by_id_results)
                 theme = ((up.get("theme") or {}).get("result") or
@@ -981,9 +998,21 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
                 layout = ((up.get("layout") or {}).get("result") or
                           {"kind": "layout", "direction": "grid", "columns": 4, "gap": 10, "children": []})
                 nav = ((up.get("nav") or {}).get("result") or {"kind": "nav", "items": []})
+                audio = ((up.get("audio") or {}).get("result") or {})
+                audio_out = {}
+                if isinstance(audio, dict) and audio.get("artifact_id"):
+                    try:
+                        _volume = max(0.0, min(1.0, float(audio.get("volume", 0.7))))
+                    except Exception:
+                        _volume = 0.7
+                    _loop = str(audio.get("loop", True)).strip().lower() not in ("0", "false", "no", "off")
+                    audio_out = {"artifact_id": str(audio.get("artifact_id") or ""),
+                                 "format": str(audio.get("format") or ""),
+                                 "loop": _loop, "volume": _volume}
                 row = {"id": nid, "type": ntype, "ok": True,
                        "result": {"kind": "game", "title": str(cfg.get("title") or "云宠战役"),
-                                  "theme": theme, "layout": layout, "nav": nav}}
+                                  "theme": theme, "layout": layout, "nav": nav,
+                                  **({"audio": audio_out} if audio_out else {})}}
                 by_id_results[nid] = row
                 results.append(row)
                 continue

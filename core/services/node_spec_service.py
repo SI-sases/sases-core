@@ -51,7 +51,7 @@ PORT_TYPES = {
     "si.color.value": {"in": [], "out": ["color"]},
     "si.color.palette": {"in": [], "out": ["palette"]},
     "si.color.mix": {"in": ["color", "color"], "out": ["color"]},
-    "si.game.root": {"in": ["palette", "layout", "nav"], "out": ["game"]},
+    "si.game.root": {"in": ["palette", "layout", "nav", "audio"], "out": ["game"]},
     "si.game.layout": {"in": ["any"], "out": ["layout"]},
     "si.game.panel": {"in": ["any"], "out": ["panel"]},
     "si.game.text": {"in": [], "out": ["text"]},
@@ -59,6 +59,7 @@ PORT_TYPES = {
     "si.game.button": {"in": [], "out": ["button"]},
     "si.game.nav": {"in": [], "out": ["nav"]},
     "si.game.station": {"in": [], "out": ["station"]},
+    "si.game.audio": {"in": ["audio"], "out": ["audio"]},
 }
 for _character in game_character_library.CHARACTERS:
     PORT_TYPES[_character["node_uid"]] = {"in": [], "out": ["character"]}
@@ -112,6 +113,7 @@ PORTS["si.game.root"] = {
         {"name": "theme", "type": "palette"},
         {"name": "layout", "type": "layout"},
         {"name": "nav", "type": "nav"},
+        {"name": "audio", "type": "audio"},
     ],
     "out": [{"name": "game", "type": "game"}],
 }
@@ -169,6 +171,7 @@ CONFIG_FIELDS = {
     "si.image.composite": [["width", "画布宽度"], ["height", "画布高度"], ["x", "叠加 X"], ["y", "叠加 Y"], ["opacity", "叠加透明度"], ["blend", "混合模式"], ["output", "输出路径（可选）"]],
     "si.image.export": [["format", "格式 png/jpg/webp"], ["quality", "质量（1-100）"], ["output", "输出路径（可选）"]],
     "si.compose.video": [["width", "宽（0=按图片）"], ["height", "高（0=按图片）"], ["fps", "帧率"], ["fit", "缩放方式 contain/cover/stretch"], ["background", "背景色"], ["duration", "时长（秒，0=按音频/图片）"], ["image_duration", "每张图片时长"], ["audio_loop", "循环音频 true/false"], ["output", "输出路径（可选）"]],
+    "si.game.audio": [["loop", "循环播放 true/false"], ["volume", "音量 0-1"]],
     "si.document.read": [["path", "文档路径"], ["max_chars", "最大字符"]],
     "si.document.write": [["format", "格式 docx/xlsx/pptx"], ["heading", "标题"], ["lines", "正文（每行一段）", True], ["slides", "PPT 标题（每行一页）", True], ["output", "输出路径（可选）"]],
     "si.3d.image": [["path", "图片路径"], ["width", "宽度"], ["depth", "深度"], ["relief", "浮雕高度"], ["resolution", "分辨率"]],
