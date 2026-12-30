@@ -7,7 +7,7 @@ local SASES: 127.0.0.1:8001
 HZ runtime: .88
 HZ APK: 1.25.59
 Phone: 1.25.59
-HZ Hive leader: hz-10.0.0.1
+HZ Hive leader: (private HZ)
 ```
 
 自动化脚本：
@@ -120,6 +120,7 @@ REGRESSION_OK
 | R-79 | 真机离线图片+本地 agent | 真机 1.25.82 + mock vision + 默认本地 agent | PASS | 视觉请求 1 次（RED_IMAGE）；最终 ATTACH_OK；HZ 已恢复 |
 | R-80 | 真机离线 ask→answer 同 run | 真机 1.25.83 + 本地 mock + H5 本地 answer 端点 | PASS | ask awaiting_user/options；answer resumed=true；ANSWER_RED；HZ 已恢复 |
 | R-81 | 本地 ask UI 进 APK | 1.25.83 APK assets 检查 | PASS | chat.js 含 sases_ask_user；chat_ask.js 含 sases_answer_final |
+| R-82 | S4b9 后浏览器回归 | `scripts/regression_chat_ui.py` | PASS | 15 项全 PASS：登录/预算/设置/刷新/记忆/设备/智慧地图/overlay/设备方向/agent.task/provider/ask 单题多题 |
 
 已知边界：
 

@@ -768,6 +768,26 @@ delete_model, HZ restore enabled=True/token=True
 
 非致命告警：H5 广播模块 `core.api_routes` 与 `approval_service`/`swarm.helpers` 在手机端缺失，回答恢复仍成功。
 
+浏览器回归（S4b9 后）：
+
+```text
+PASS login-single-entry
+PASS interactive-budget-no-implicit-default
+PASS settings-reopen-after-back
+PASS pull-refresh-single-indicator
+PASS memory-manager-load
+PASS devices-delete-and-no-online-label
+PASS wisdom-sky-layout-and-center
+PASS overlay-audit-status
+PASS real-explorers-no-test-accounts
+PASS device-direction-role-aware
+PASS mobile-agent-task-executes
+PASS provider-options-six
+PASS ask-single-1/2
+PASS ask-multi-sequential
+REGRESSION_OK
+```
+
 ## 下一步
 
 1. 完成 P1-3 完整验收；不得把 HZ URL、凭据或桌面路径写入客户端。
