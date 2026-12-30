@@ -29,6 +29,31 @@ def _now():
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
 
+def _local_upload(body, image=False):
+    import base64 as _b64
+    raw = str(body.get("base64_data") or "")
+    if "," in raw:
+        raw = raw.split(",", 1)[1]
+    if not raw:
+        raise ValueError("base64_data required")
+    data = _b64.b64decode(raw)
+    if len(data) > 30 * 1024 * 1024:
+        raise ValueError("attachment too large")
+    original = str(body.get("original_name") or body.get("name") or "file")
+    ext = Path(original).suffix.lower()
+    if image and ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"):
+        ext = ".png"
+    if not ext:
+        ext = ".bin"
+    root = Path(os.environ.get("SASES_UPLOAD_DIR") or (Path(_DB).parent / "uploads" if _DB else "uploads"))
+    root.mkdir(parents=True, exist_ok=True)
+    name = "local_" + secrets.token_hex(8) + ext
+    (root / name).write_bytes(data)
+    mime = mimetypes.guess_type(name)[0] or ("image/png" if image else "application/octet-stream")
+    return {"success": True, "url": "/uploads/" + name, "file_id": name,
+            "original_name": original, "mime_type": mime, "size": len(data)}
+
+
 def _connect():
     conn = sqlite3.connect(_DB, timeout=10)
     conn.row_factory = sqlite3.Row
@@ -1498,6 +1523,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = _json_body(self)
         if _proxy_hz_account(self, "POST", path, parsed, body):
+            return
+        if path in ("/upload/file", "/upload/image"):
+            try:
+                _send_json(self, 200, _local_upload(body, image=path.endswith("/image")))
+            except Exception as exc:
+                _send_json(self, 400, {"success": False, "error": str(exc)[:300]})
             return
         if path.startswith("/hz-bridge/"):
             _proxy_native_hz(self, "POST", path, parsed, body)
