@@ -36,6 +36,17 @@ async def info(user_id: int = Depends(_user)):
     return node_workspace_service.info(_sid(user_id))
 
 
+@router.get("/system-node/{kind}")
+async def system_node(kind: str):
+    node_uid = node_workspace_service.get_system_node(kind)
+    if not node_uid:
+        raise HTTPException(status_code=404, detail="system node not configured")
+    manifest = node_workspace_service.get_manifest(node_uid)
+    if not manifest:
+        raise HTTPException(status_code=404, detail="system node manifest unavailable")
+    return {"kind": kind, "node_uid": node_uid, "manifest": manifest}
+
+
 @router.get("/manifests")
 async def list_manifests(user_id: int = Depends(_user)):
     return {"manifests": node_workspace_service.list_manifests(_sid(user_id))}

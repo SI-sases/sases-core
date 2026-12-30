@@ -25,6 +25,42 @@ def root() -> Path:
     return base.resolve()
 
 
+def system_nodes_path() -> Path:
+    configured = (os.environ.get("SASES_SYSTEM_NODES_FILE") or "").strip()
+    return Path(configured) if configured else (Path("data") / "system_nodes.json")
+
+
+def get_system_node(kind: str) -> str:
+    kind = str(kind or "").strip().lower()
+    if not SAFE_ID.match(kind):
+        return ""
+    try:
+        data = json.loads(system_nodes_path().read_text(encoding="utf-8"))
+        return str(data.get(kind) or "")
+    except Exception:
+        return ""
+
+
+def set_system_node(kind: str, node_uid: str) -> str:
+    kind = str(kind or "").strip().lower()
+    node_uid = str(node_uid or "").strip()
+    if not SAFE_ID.match(kind):
+        raise ValueError("invalid system node kind")
+    if not node_uid:
+        raise ValueError("node_uid required")
+    path = system_nodes_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+    data[kind] = node_uid
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return node_uid
+
+
 def user_dir(sases_id: str) -> Path:
     if not SAFE_ID.match(sases_id or ""):
         raise ValueError("invalid sases_id")

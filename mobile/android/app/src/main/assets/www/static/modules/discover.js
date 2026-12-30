@@ -133,11 +133,6 @@ async function openWisdomMap() {
         <div class="map-ring map-ring-far"></div>
         <div class="map-ring map-ring-remote"></div>
         
-        <div class="map-yunchong-node" id="map-yunchong-node">
-          <div class="map-yunchong-icon">🎮</div>
-          <div class="map-yunchong-label">${t('discover_yunchong_battle')}</div>
-        </div>
-        
         <div class="map-user">
           <img class="map-user-logo" id="map-user-logo" src="/static/assets/sases-logo-transparent.svg" alt="SASES" title="点击设置头像">
         </div>
@@ -187,7 +182,6 @@ async function openWisdomMap() {
   bindWisdomMapEvents();
   startRefreshCountdown(mapData.next_refresh_seconds);
 
-  document.getElementById('map-yunchong-node').onclick = () => openYunchongCamp();
 }
 
 async function loadMapData() {
@@ -301,7 +295,7 @@ function renderWisdomScene(mapData, sceneObjects) {
   // Wisdom nodes are published node assets. Only role-library character nodes
   // use the scene projection as a dedicated Wisdom character layer; other
   // editor/3D scene objects must not be rendered directly on the map.
-  renderCharacterNodes(sceneObjects);
+  renderCharacterNodes();
   renderDemoNodes(mapData);
 }
 
@@ -315,15 +309,20 @@ function characterNodeInfo(nodeUid) {
   return { id: match[1], name: '云宠角色 ' + match[1], avatar: '/static/assets/wisdom/users/' + n + '.webp' };
 }
 
-function renderCharacterNodes(objects) {
+function renderCharacterNodes() {
   const box = document.getElementById('map-scene-container');
   if (!box) return;
   box.innerHTML = '';
-  const chars = (objects || []).filter(function (o) {
-    return o && o.visible_in_wisdom && characterNodeInfo(o.node_uid);
-  }).slice(0, 24);
+  // The role library is public game metadata, not user nodes.  Render the 14
+  // reusable identity-only characters as Wisdom role nodes for every viewer.
+  const chars = [];
+  for (let i = 1; i <= 14; i++) {
+    const nodeUid = 'si.character.' + String(i).padStart(2, '0');
+    chars.push({ id: 'role_' + i, node_uid: nodeUid, graph_uid: 'role-library' });
+  }
   chars.forEach(function (o, index) {
     const info = characterNodeInfo(o.node_uid);
+    if (!info) return;
     const renderEl = function () {
       const el = document.createElement('button');
       el.className = 'wisdom-character-node';
@@ -1086,6 +1085,13 @@ async function renderDemoNodes(mapData) {
     ((recs && recs.items) || []).forEach(function (m) {
       if (m && m.node_uid && !byUid.has(String(m.node_uid))) byUid.set(String(m.node_uid), m);
     });
+    try {
+      const systemNode = await api.getSystemNode('yunchong');
+      const systemManifest = systemNode && systemNode.manifest;
+      if (systemManifest && systemManifest.node_uid) {
+        byUid.set(String(systemManifest.node_uid), systemManifest);
+      }
+    } catch (e) {}
     const ms = Array.from(byUid.values()).filter(function (m) {
       const kind = String((m && (m.node_kind || m.node_type)) || '').toLowerCase();
       const game = String((m && m.content && m.content.type) || '').toLowerCase() === 'game';

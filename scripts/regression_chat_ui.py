@@ -135,18 +135,10 @@ def check_base_home(browser, token):
     page.wait_for_timeout(3500)
     page.evaluate("window.openWisdomMap && window.openWisdomMap()")
     page.wait_for_timeout(3500)
-    page.locator("#map-yunchong-node").click()
-    page.wait_for_timeout(1500)
-    assert page.locator("#subpage-title").inner_text() == "基地"
-    assert page.locator(".base-station").count() == 6
-    assert page.locator(".base-bottom-nav button").count() == 4
-    assert page.locator(".yc-task-card").count() == 0
-    page.locator('.base-bottom-nav button[data-base-nav="characters"]').click()
-    page.wait_for_timeout(1000)
-    assert page.locator(".yc-char-card").count() == 14
-    assert page.locator(".yc-char-meta").count() == 0
-    assert "SSR" not in page.locator(".yc-character-grid").inner_text()
-    print("PASS base-home-six-stations-no-tasks-and-roles-no-rarity")
+    assert page.locator("#map-yunchong-node").count() == 0
+    assert page.locator(".wisdom-character-node").count() == 14
+    assert page.locator(".wisdom-manifest-node").count() >= 1
+    print("PASS wisdom-game-node-and-role-library")
     ctx.close()
 
 
