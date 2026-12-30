@@ -485,6 +485,119 @@ public class SasesMobileControlBridge {
      * 只有用户已授权手机控制、控制开关开启、无障碍已连接时才允许 arm。
      */
     @JavascriptInterface
+    public String getScreenshotStatus() {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("available", true);
+            out.put("authorized", SasesScreenCapture.getInstance().isAuthorized());
+            out.put("status", SasesScreenCapture.getInstance().isAuthorized() ? "authorized" : "not_authorized");
+        } catch (Throwable ignored) {
+            try {
+                out.put("available", false);
+                out.put("authorized", false);
+                out.put("status", "error");
+            } catch (Throwable ignored2) {
+            }
+        }
+        return out.toString();
+    }
+
+    @JavascriptInterface
+    public boolean requestScreenshotPermission() {
+        if (!(context instanceof Activity)) return false;
+        final Activity activity = (Activity) context;
+        Intent request = SasesScreenCapture.buildRequestIntent(activity);
+        Log.d("SASES_SHOT", "requestScreenshotPermission intent=" + (request != null));
+        if (request == null) return false;
+        activity.runOnUiThread(() -> {
+            try {
+                Intent service = new Intent(activity, SasesScreenCaptureService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.startForegroundService(service);
+                } else {
+                    activity.startService(service);
+                }
+                Log.d("SASES_SHOT", "started capture foreground service before permission");
+                activity.startActivityForResult(request, SasesScreenCapture.REQUEST_CODE);
+            } catch (Throwable t) {
+                Log.e("SASES_SHOT", "startActivityForResult failed", t);
+            }
+        });
+        return true;
+    }
+
+    @JavascriptInterface
+    public String captureScreenshotBase64() {
+        JSONObject out = new JSONObject();
+        try {
+            SasesScreenCapture capture = SasesScreenCapture.getInstance();
+            String encoded = capture.captureBase64();
+            out.put("authorized", capture.isAuthorized());
+            if (encoded == null) {
+                out.put("ok", false);
+                out.put("error", capture.isAuthorized() ? "capture failed" : "not authorized");
+            } else {
+                out.put("ok", true);
+                out.put("image_base64", encoded);
+            }
+        } catch (Throwable ignored) {
+            try {
+                out.put("ok", false);
+                out.put("authorized", false);
+                out.put("error", "capture error");
+            } catch (Throwable ignored2) {
+            }
+        }
+        return out.toString();
+    }
+
+    @JavascriptInterface
+    public String captureScreenshot() {
+        JSONObject out = new JSONObject();
+        try {
+            if (SasesAccessibilityService.getInstance() == null) {
+                out.put("ok", false);
+                out.put("error_code", "E_UNAVAILABLE");
+                out.put("error", "accessibility service is not connected");
+                return out.toString();
+            }
+            if (SasesAccessibilityService.isCurrentPageSensitive()) {
+                out.put("ok", false);
+                out.put("error_code", "E_SENSITIVE_PAGE");
+                out.put("error", "sensitive payment/bank/password page is blocked");
+                return out.toString();
+            }
+            SasesScreenCapture capture = SasesScreenCapture.getInstance();
+            if (capture == null || !capture.isAuthorized()) {
+                out.put("ok", false);
+                out.put("error_code", "E_SCREEN_CAPTURE_UNAUTHORIZED");
+                out.put("error", "screen capture authorization is required");
+                return out.toString();
+            }
+            String image = capture.captureBase64();
+            if (image == null || image.isEmpty()) {
+                out.put("ok", false);
+                out.put("error_code", "E_SCREEN_CAPTURE_FAILED");
+                out.put("error", "screen capture returned no image");
+                return out.toString();
+            }
+            out.put("ok", true);
+            out.put("image_base64", image);
+            out.put("mime_type", "image/png");
+            out.put("source", "MediaProjection");
+        } catch (Throwable exc) {
+            Log.e("SASES_MOBILE_CONTROL", "captureScreenshot failed: " + exc, exc);
+            try {
+                out.put("ok", false);
+                out.put("error_code", "E_SCREEN_CAPTURE_FAILED");
+                out.put("error", "screen capture failed: " + exc);
+            } catch (Throwable ignored) {
+            }
+        }
+        return out.toString();
+    }
+
+    @JavascriptInterface
     public String armInstallAssist() {
         JSONObject out = new JSONObject();
         try {

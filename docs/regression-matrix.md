@@ -1,4 +1,4 @@
-# SASES 代表性回归矩阵（2026-12-30）
+﻿# SASES 代表性回归矩阵（2026-12-30）
 
 环境基线：
 
@@ -121,6 +121,9 @@ REGRESSION_OK
 | R-80 | 真机离线 ask→answer 同 run | 真机 1.25.83 + 本地 mock + H5 本地 answer 端点 | PASS | ask awaiting_user/options；answer resumed=true；ANSWER_RED；HZ 已恢复 |
 | R-81 | 本地 ask UI 进 APK | 1.25.83 APK assets 检查 | PASS | chat.js 含 sases_ask_user；chat_ask.js 含 sases_answer_final |
 | R-82 | S4b9 后浏览器回归 | `scripts/regression_chat_ui.py` | PASS | 15 项全 PASS：登录/预算/设置/刷新/记忆/设备/智慧地图/overlay/设备方向/agent.task/provider/ask 单题多题 |
+| R-83 | mobile_screenshot 注册/授权边界 | 1.25.84 + 真机本地 agent | PASS | 14 tools；无障碍不可用时 E_UNAVAILABLE；MediaProjection 未授权时 E_SCREEN_CAPTURE_UNAUTHORIZED；均不伪造 |
+| R-84 | 本地页屏幕录制授权入口 | 1.25.85 + H5 手机控制页 | PASS | H5 显示“申请截图权限”；ScreenCaptureService 前台运行；但 agent bridge 仍读取到未授权 |
+| R-85 | 真机 MediaProjection 截图 | 1.25.85 + 用户声明授权 | BLOCKED | 系统 dumpsys media_projection=null；agent bridge 返回 E_SCREEN_CAPTURE_UNAUTHORIZED；未验证成功截图 |
 
 已知边界：
 

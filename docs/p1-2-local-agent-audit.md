@@ -788,9 +788,38 @@ PASS ask-multi-sequential
 REGRESSION_OK
 ```
 
+## S4b10：MediaProjection 截图工具与本地页授权入口
+
+实现：
+
+- `SasesMobileControlBridge.captureScreenshot()`：
+  - 无障碍未连接 → `E_UNAVAILABLE`；
+  - 敏感页/密码页 → `E_SENSITIVE_PAGE`；
+  - MediaProjection 未授权 → `E_SCREEN_CAPTURE_UNAUTHORIZED`；
+  - 截图失败 → `E_SCREEN_CAPTURE_FAILED`；
+  - 成功返回 PNG base64 与 source=MediaProjection。
+- `SasesAccessibilityService.isCurrentPageSensitive()` fail-closed。
+- `harness_runtime` 注册 `mobile_screenshot`（工具总数 14），把截图存到 uploads 并返回 URL。
+- `SasesMobileControlBridge` 补 `getScreenshotStatus` / `requestScreenshotPermission` / `captureScreenshotBase64`；
+- `LocalFullActivity` 补 `onActivityResult` 处理 MediaProjection 回传。
+
+真机过程：
+
+- 1.25.84 安装后 Android 自动关闭无障碍；screenshot 返回 `E_UNAVAILABLE`（正确的 fail-closed）。
+- 用户重新开启无障碍后仍返回 `E_SCREEN_CAPTURE_UNAUTHORIZED`；根因是 LocalFullActivity 的 NativeBridge 缺少 H5 所需的三个 bridge 方法。
+- 1.25.85 修复后，H5 手机控制页显示“申请截图权限”，`SasesScreenCaptureService` 在前台运行，页面状态显示“已授权”；但 agent bridge 仍返回 `E_SCREEN_CAPTURE_UNAUTHORIZED`，系统 `dumpsys media_projection` 为 null。
+
+结论：
+
+- 截图工具的安全边界已实现并可验证 fail-closed；
+- 屏幕录制授权入口已在本地完整页补齐；
+- 已授权 MediaProjection 截图仍未验证成功，属于未决问题，不能用一次 H5 页面状态替代；
+- 不绕过系统授权弹窗。
+
 ## 下一步
 
-1. 完成 P1-3 完整验收；不得把 HZ URL、凭据或桌面路径写入客户端。
+1. 继续定位 H5 已显示授权但 agent bridge 仍 unauthorized 的原因，并完成已授权截图真机验收；
+2. 完成 P1-3 完整验收；不得把 HZ URL、凭据或桌面路径写入客户端。
 
 ## 边界
 
@@ -799,6 +828,7 @@ REGRESSION_OK
 - harness_runtime 注册 9 个 provider-safe `mobile_*` 工具 + 内置 `ask_user_question`；
 - `SASES_MOBILE_AGENT_LOOP` 现已默认开启；设 0 可回滚到 `E_OFFLINE_AGENT_UNAVAILABLE`；
 - `agent_question_service` 与离线 `/agent/questions/{id}/answer`、同 run 恢复已接通；H5 问题卡事件已进 APK；
-- 真机已安装 1.25.83；桌面→手机 `agent.task`、无 HZ 绑定的本地 agent、mobile_state Java bridge、未授权 tap 拒绝、授权 launch_app/snapshot/tap/set_text/key/swipe/scroll/long_press、离线图片上传+本地 agent 视觉闭环、离线 ask→answer 同 run 恢复真机通过；
+- 真机已安装 1.25.85；桌面→手机 `agent.task`、无 HZ 绑定的本地 agent、mobile_state Java bridge、未授权 tap 拒绝、授权 launch_app/snapshot/tap/set_text/key/swipe/scroll/long_press、离线图片上传+本地 agent 视觉闭环、离线 ask→answer 同 run 恢复真机通过；
+- `mobile_screenshot` 工具已加入（14 tools）并验证 fail-closed；已授权 MediaProjection 截图仍未验证成功；
 - 未绕过系统安装确认；
 - 不触碰生产积分账本/Hive 拓扑/凭据。

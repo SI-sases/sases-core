@@ -239,6 +239,18 @@ public class SasesAccessibilityService extends AccessibilityService {
         return false;
     }
 
+    /** Fail-closed sensitive-page check for read-only screenshot capture. */
+    public static boolean isCurrentPageSensitive() {
+        SasesAccessibilityService inst = getInstance();
+        if (inst == null) return true;
+        try {
+            if (inst.getRootInActiveWindow() == null) return true;
+            return inst.isSensitivePage();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private boolean isSensitivePage() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;

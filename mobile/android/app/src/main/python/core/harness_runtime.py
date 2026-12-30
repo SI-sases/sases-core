@@ -6,7 +6,11 @@ bridge, which enforces its own authorization / sensitive-page checks.
 """
 from __future__ import annotations
 
+import base64
 import json
+import os
+import secrets
+from pathlib import Path
 from typing import Any, Dict, List
 
 from core.harness_models import ToolDefinition, ToolInvokeResponse
@@ -65,6 +69,7 @@ _TOOLS = [
         "x2": _param("int", "终点 x"), "y2": _param("int", "终点 y"),
         "duration": _param("int", "持续时间 ms"),
     }),
+    _def("mobile_screenshot", "手机截图", "读取当前屏幕截图；需 MediaProjection 授权且不能是敏感页面"),
 ]
 
 
@@ -121,6 +126,23 @@ def _invoke_mobile(module_id: str, params: Dict[str, Any]) -> Any:
             int(p.get("x2") or 0), int(p.get("y2") or 0),
             int(p.get("duration") or 450),
         )))
+    if name == "mobile_screenshot":
+        data = json.loads(str(bridge.captureScreenshot()))
+        if not data.get("ok"):
+            return data
+        raw = str(data.pop("image_base64", "") or "")
+        try:
+            binary = base64.b64decode(raw)
+            root = Path(os.environ.get("SASES_UPLOAD_DIR") or "uploads")
+            root.mkdir(parents=True, exist_ok=True)
+            filename = "screenshot_" + secrets.token_hex(8) + ".png"
+            (root / filename).write_bytes(binary)
+            data.update({"url": "/uploads/" + filename, "file_id": filename,
+                         "mime_type": "image/png", "size": len(binary)})
+            return data
+        except Exception as exc:
+            return {"ok": False, "error_code": "E_SCREEN_CAPTURE_SAVE_FAILED",
+                    "error": str(exc)[:200]}
     raise RuntimeError("mobile harness tool unknown: %s" % module_id)
 
 

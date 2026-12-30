@@ -66,6 +66,14 @@ public class LocalFullActivity extends Activity {
         }, "SASESLocalBoot").start();
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SasesScreenCapture.REQUEST_CODE) {
+            SasesScreenCapture.getInstance().onActivityResult(this, resultCode, data);
+        }
+    }
+
     private void maybePromptAccessibilityRecovery() {
         try {
             SharedPreferences prefs = getSharedPreferences("sases_background", MODE_PRIVATE);
