@@ -104,6 +104,10 @@ def check_wisdom_layout(browser, token):
     page.wait_for_timeout(3500)
     page.evaluate("window.openWisdomMap && window.openWisdomMap()")
     page.wait_for_timeout(4000)
+    facility_labels = page.evaluate("""() => [...document.querySelectorAll('.wisdom-facility-node')]
+        .map(e => (e.innerText || '').trim())""")
+    for hidden in ("补给站", "进化站", "强化站", "结晶站"):
+        assert not any(hidden in label for label in facility_labels), (hidden, facility_labels)
     info = page.evaluate("""() => {
       const ns = [...document.querySelectorAll('.wisdom-user-node')];
       return {n: ns.length, pos: ns.map(e => ({x: e.offsetLeft, y: e.offsetTop})),

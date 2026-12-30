@@ -1021,7 +1021,13 @@ async function renderDemoNodes(mapData) {
   if (!demo) return;
   demo.innerHTML = '';
   try {
-    const facilities = (await api.listBaseFacilities()).facilities || [];
+    const allFacilities = (await api.listBaseFacilities()).facilities || [];
+    // These four facilities belong to the YunChong base; the Wisdom map keeps
+    // only the Wisdom-facing facilities.
+    const ycFacilityNames = new Set(['补给站', '进化站', '强化站', '结晶站']);
+    const facilities = allFacilities.filter(function (f) {
+      return !ycFacilityNames.has(String(f.facility_type || ''));
+    }).slice(0, 4);
     const fvp = sceneViewport();
     const facilitySlot = function (kind, key, index) {
       const ang = -Math.PI / 2 + index * (Math.PI * 2 / 4) + 0.18;

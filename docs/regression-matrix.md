@@ -129,6 +129,7 @@ REGRESSION_OK
 | R-88 | 手机本地 uploads GET | 1.25.87 + HZ 临时禁用 | PASS | /uploads/screenshot_...png 返回 PNG 220113；本地附件 URL 可读；HZ 已恢复 |
 | R-89 | P1-2 悬浮按钮真机启停 | 真机 1.25.87 + H5 手机控制页 | PASS | H5 开启 → SasesFloatingOverlayService 前台；关闭 → 服务停止；再次开启恢复；权限 allow |
 | R-90 | 设置页移除重复悬浮入口 | 1.25.88 + H5 回归 | PASS | 设置菜单无 `#set-floating`；手机控制页保留 `mc-overlay-audit`；16 项回归 PASS |
+| R-91 | 智维空间移除四个基地站 | H5 回归 + `/base/facilities` 名称过滤 | PASS | 智维地图不含补给站/进化站/强化站/结晶站；基地数据仍保留 6 站 |
 
 已知边界：
 
