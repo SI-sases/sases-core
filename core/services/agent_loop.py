@@ -214,16 +214,17 @@ _LEGACY_BROWSER_SCHEMA_IDS = {
 }
 
 
-def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=False, profile="main"):
+def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=False, profile="main",
+                  goal=None, extra_tool_ids=None, dynamic_tools=None):
     from core.harness_runtime import harness_runtime
     from .fast_agent import tool_schema
     from .tool_visibility import visible
     tools = sorted(harness_runtime.list_tools(), key=lambda t: getattr(t, "module_id", "") or "")
     if os.environ.get("SASES_TOOL_TIER") == "core":
         _core = {
-            "file_read", "file_write", "dir_tree", "grep_code",
-            "http_download", "archive_extract", "app_launch",
-            "screen_capture", "screen_click", "screen_type", "run_python",
+            "file_read", "file_write", "file_replace_range", "dir_tree", "grep_code",
+            "http_download", "archive_extract", "app_launch", "web_fetch", "search_tools",
+            "screen_capture", "screen_click", "screen_type", "run_python", "subagent",
             "verify_claim", "verify_evidence", "verify_patch", "verify_syntax", "verify_ui",
         }
         tools = [t for t in tools if getattr(t, "module_id", "") in _core]
@@ -233,6 +234,12 @@ def _tool_schemas(allowed_tool_ids=None, mode="fast", mcp_ids=None, multi_agent=
     tools = visible(tools)
     if str(mode or "") != "strict":
         tools = [t for t in tools if getattr(t, "module_id", "") != "todo_write"]
+    _dynamic = (str(os.getenv("SASES_DYNAMIC_TOOLS", "1")).strip().lower()
+                not in ("0", "false", "no", "off")) if dynamic_tools is None else bool(dynamic_tools)
+    if _dynamic and goal and (allowed_tool_ids is None or "search_tools" in set(str(x) for x in allowed_tool_ids)):
+        from .tool_selector import select_tool_ids
+        _selected_ids = select_tool_ids(goal, tools, extra_ids=extra_tool_ids or [])
+        tools = [t for t in tools if str(getattr(t, "module_id", "") or "") in _selected_ids]
     try:
         from types import SimpleNamespace
         from agi.tools import build_default_registry as _build_sases_tools
@@ -705,7 +712,7 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             print("[context] incident inject failed: " + str(_e_inc))
     _schema_profile = "sub" if "【当前角色：子 AGI】" in str(_role_text or "") else "main"
     schemas = _tool_schemas(allowed_tool_ids, mode=mode, mcp_ids=mcp_ids,
-                            multi_agent=multi_agent, profile=_schema_profile)
+                            multi_agent=multi_agent, profile=_schema_profile, goal=goal)
     _allowed_tool_names = set(str(x) for x in allowed_tool_ids) if allowed_tool_ids is not None else None
     if _is_investigation(goal) and int(max_steps) < int(os.environ.get("SASES_INVESTIGATION_STEPS", "32") or 32):
         max_steps = int(os.environ.get("SASES_INVESTIGATION_STEPS", "32") or 32)
@@ -880,7 +887,29 @@ async def _run(user_id, conversation_id, goal, allowed_tool_ids=None, max_steps=
             print("[final] summary failed: " + str(_e_final))
         return ""
 
+    _dynamic_tool_enabled = (str(os.getenv("SASES_DYNAMIC_TOOLS", "1")).strip().lower()
+                             not in ("0", "false", "no", "off"))
+    if _dynamic_tool_enabled and messages:
+        messages[0]["content"] += (
+            "\n\n【工具按需加载】当前只加载核心工具和目标相关工具。"
+            "需要其他工具时先调用 search_tools(query)；命中工具的 schema 会在下一轮自动加入，"
+            "不要假设未列出的工具可直接调用。")
+    _dynamic_start = len(messages)
+    _dynamic_seen = set()
     for step in range(1, max_steps + 1):
+        if _dynamic_tool_enabled:
+            try:
+                from .tool_selector import search_result_tool_ids
+                _new_dynamic_ids = search_result_tool_ids(messages, _dynamic_start)
+                if _new_dynamic_ids != _dynamic_seen:
+                    _dynamic_seen = set(_new_dynamic_ids)
+                    schemas = _tool_schemas(allowed_tool_ids, mode=mode, mcp_ids=mcp_ids,
+                                            multi_agent=multi_agent, profile=_schema_profile,
+                                            goal=goal, extra_tool_ids=_dynamic_seen)
+                    _all_schemas = schemas
+                    print("[tools] dynamically loaded " + ",".join(sorted(_dynamic_seen)))
+            except Exception as _e_dyn:
+                print("[tools] dynamic schema scan failed: " + str(_e_dyn))
         # Apply any user steering before the next model call.
         try:
             from . import steering_service

@@ -184,7 +184,7 @@ async def _token_compact(conversation_id, user_id, force=False):
     try:
         resp = await __import__("asyncio").to_thread(
             client.chat.completions.create,
-            model=MODEL, messages=messages, tools=tools or None, tool_choice="none",
+            model=MODEL, messages=messages,
             temperature=0.2, max_tokens=800,
             extra_body={"thinking": {"type": "disabled"}},
         )

@@ -178,3 +178,6 @@ REGRESSION_OK
 | R-120 | 失败节点视觉与修复上下文 | H5/后端回归 | PASS | 失败节点红填充/红描边/失败文字；repair 与节点对话注入根因/上游/下游，不要求重读整图；1.25.99/HZ .136 |
 | R-121 | 节点缓存与增量重跑 | 运行器/API回归 | PASS | 首次失败后修改节点配置，reuse_cache 重试复用独立成功节点（缓存 1），失败节点与输出重新执行；1.25.100/HZ .137 |
 | R-122 | 只重跑失败分支入口 | H5 回归 | PASS | 修复条提供“只重跑失败分支”；调用 reuse_cache=true；嵌入 iframe 版本已更新；1.25.100/HZ .137 |
+| R-123 | SASES agent 工具动态加载 | 真实 agent 回归 | PASS | 初始 23 个工具 schema；search_tools 后下一轮 34 个；真实任务完成 |
+| R-124 | agent_compact 去掉无用工具 schema | 代码/运行回归 | PASS | tool_choice=none 的压缩调用不再附带 56 个工具 schema |
+| R-125 | commander 工具清单按需化 | 代码/工具回归 | PASS | 56 个工具/3957 字符缩为 19 个/1308 字符；允许搜索扩展 |

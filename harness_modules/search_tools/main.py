@@ -26,4 +26,4 @@ def run(params):
             })
     hits.sort(key=lambda x: (x["tier"] != "extension", x["id"]))
     return {"success": True, "query": q, "count": len(hits), "tools": hits[:12],
-            "hint": "选中后直接用 module_id 调用即可"}
+            "hint": "命中工具的 schema 会在下一轮自动加入，再用 module_id 调用；不要假设未列出的工具可直接调用。"}

@@ -345,6 +345,13 @@ async def plan_task(
         if enabled_tool_ids:
             _allow_tools = set(str(x) for x in enabled_tool_ids)
             _tools = [t for t in _tools if getattr(t, 'module_id', '') in _allow_tools]
+        else:
+            try:
+                from ..tool_selector import select_tool_ids
+                _selected_tools = select_tool_ids(str(user_input or ''), _tools, limit_extra=6)
+                _tools = [t for t in _tools if str(getattr(t, 'module_id', '') or '') in _selected_tools]
+            except Exception as _e_tool_sel:
+                print('[swarm] tool selection failed: ' + str(_e_tool_sel))
         if _tools:
             _tl = ['【当前可用 Harness 工具】']
             for _t in _tools:
