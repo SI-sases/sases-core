@@ -14,7 +14,7 @@ def test_role_library_has_no_pet_attributes():
 
 def test_game_ports_support_multiple_children():
     root = node_spec_service.ports_for("si.game.root")
-    assert [p["name"] for p in root["in"]] == ["theme", "layout", "nav"]
+    assert [p["name"] for p in root["in"]] == ["theme", "layout", "nav", "audio"]
     layout = node_spec_service.ports_for("si.game.layout")
     children = layout["in"][0]
     assert children["name"] == "children"

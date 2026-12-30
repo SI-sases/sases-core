@@ -1,4 +1,4 @@
-# SASES 代表性回归矩阵（2026-12-30）
+﻿# SASES 代表性回归矩阵（2026-12-30）
 
 环境基线：
 
@@ -7,7 +7,7 @@ local SASES: 127.0.0.1:8001
 HZ runtime: .88
 HZ APK: 1.25.59
 Phone: 1.25.59
-HZ Hive leader: hz-10.0.0.1
+HZ Hive leader: (private HZ)
 ```
 
 自动化脚本：
