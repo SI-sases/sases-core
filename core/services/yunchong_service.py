@@ -256,6 +256,16 @@ def accept_task(task_id: int, user_id: int) -> Dict[str, Any]:
         return {"success": False, "message": "任务不存在"}
     if task["owner_user_id"] != user_id:
         return {"success": False, "message": "无权操作该任务"}
+    if task["status"] == STATUS_IN_PROGRESS:
+        # An already-accepted task must resume instead of charging twice.  The
+        # UI may have stale map data or the caller may have double-clicked.
+        return {
+            "success": True,
+            "task_id": task_id,
+            "energy_cost": 0,
+            "status": STATUS_IN_PROGRESS,
+            "already_accepted": True,
+        }
     if task["status"] != STATUS_AVAILABLE:
         return {"success": False, "message": f"任务状态为 {task['status']}，无法接取"}
 

@@ -223,15 +223,11 @@ export async function openCharacterHall(returnAction) {
     const data = await resp.json();
     icons = data.icons || [];
   } catch (e) {}
-  const camps = ['植物', '海洋', '动物', '虫群', '飞行', '冰基', '硅基'];
-  const rarities = ['C', 'B', 'A', 'S', 'SR', 'SSR', 'S', 'SSR', 'A', 'S', 'SR', 'SSR', 'S', 'SSR'];
   const roles = icons.map(function (item, i) {
     return {
       id: String(item.id || ('yc_' + i)),
       name: '云宠角色 ' + String(i + 1).padStart(2, '0'),
-      avatar: item.icon,
-      camp: camps[i % camps.length],
-      rarity: rarities[i % rarities.length]
+      avatar: item.icon
     };
   });
   const selected = localStorage.getItem('sases_yunchong_character') || (roles[0] ? roles[0].id : '');
@@ -240,7 +236,6 @@ export async function openCharacterHall(returnAction) {
     return `<button class="yc-char-card ${on ? 'selected' : ''}" data-char-id="${r.id}">
       <img src="${r.avatar}" alt="${r.name}" loading="lazy">
       <span class="yc-char-name">${r.name}</span>
-      <span class="yc-char-meta">${r.camp} · ${r.rarity}</span>
       ${on ? '<span class="yc-char-selected">当前</span>' : ''}
     </button>`;
   }).join('');
@@ -250,7 +245,7 @@ export async function openCharacterHall(returnAction) {
       <div><div class="yc-character-kicker">云宠战役</div><div class="yc-character-title">角色大厅</div></div>
       <div class="yc-character-current">${current ? '当前：' + current.name : '未选择'}</div>
     </div>
-    <div class="yc-character-hint">用户选择自己的角色；未选择时显示推荐角色。角色不等同于真实探索者。</div>
+    <div class="yc-character-hint">用户选择自己的角色；未选择时显示推荐角色。角色只保留身份与头像，不设置稀有度、属性或种族；这些只属于宠物。</div>
     <div class="yc-character-grid">${cards || '<div class="subpage-placeholder">暂无角色</div>'}</div>
   </div>`;
   window.openSubpage('角色大厅', contentHtml, { showMore: false, returnAction: returnAction });

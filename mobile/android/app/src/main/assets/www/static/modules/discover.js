@@ -1206,7 +1206,17 @@ function openTaskPreview(task) {
 
       openYunchongRescue(task.id);
     } catch (e) {
-      alert(t('discover_op_failed') + e.message);
+      const detail = String((e && e.message) || e || '');
+      if (e && (e.status === 400 || e.status === 402 || e.status === 404)) {
+        alert(detail || t('discover_cannot_accept'));
+        if (!detail.includes('积分')) {
+          setTimeout(function () {
+            try { openWisdomMap(); } catch (_) {}
+          }, 500);
+        }
+      } else {
+        alert(t('discover_op_failed') + detail);
+      }
       startBtn.disabled = false;
       startBtn.textContent = t('discover_start_rescue');
     }
