@@ -982,7 +982,7 @@ function openWisdomAddNode() {
               if (!ev.data || ev.data.type !== 'sases-state') return;
               if (!document.getElementById('node-editor-frame')) return;
               const title = document.getElementById('subpage-title');
-              if (title) title.textContent = '节点编辑器 · ' + ev.data.nodes + ' 节点';
+              if (title) title.textContent = '节点编辑器' + (ev.data.name ? (' · ' + ev.data.name) : '') + ' · ' + ev.data.nodes + ' 节点';
             };
             window.addEventListener('message', window.__embeddedEditorStateHandler);
             document.querySelectorAll('[data-embed]').forEach(function (b) {

@@ -440,11 +440,47 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             cur.execute("UPDATE node_graphs SET conversation_id=? WHERE graph_uid=?", (int(cid), graph_uid))
     _migrate_node_chat(int(cid), graph_uid, _sid(user_id))
     before_version = g.get("version")
+    try:
+        _proposal = await node_graph_intent_service.propose(
+            user_id, _sid(user_id), graph_uid, body.content,
+            body.attachments or [], body.references or [], body.agent_id or "")
+        _ops = _proposal.get("ops") or []
+    except Exception as exc:
+        _ops = []
+        print("[graph-chat] planner skipped: " + str(exc))
+    if _ops:
+        try:
+            _g2 = node_graph_service.apply_patch(_sid(user_id), graph_uid, int(g.get("version") or 1), _ops)
+        except Exception as exc:
+            _g2 = None
+            print("[graph-chat] planner apply failed: " + str(exc))
+        if _g2 is not None:
+            try:
+                node_chat_service.add(_sid(user_id), graph_uid, "user", body.content,
+                                      body.attachments or [], body.references or [])
+                _reply = ("已根据你的描述更新节点图（%d 个修改）。点击「运行」即可预览，"
+                          "是否发布到智维空间由你决定。" % len(_ops))
+                node_chat_service.add(_sid(user_id), graph_uid, "assistant", _reply, [], [])
+            except Exception as exc:
+                print("[graph-chat] node chat persist failed: " + str(exc))
+                _reply = "已更新节点图（%d 个修改），点击「运行」预览。" % len(_ops)
+            try:
+                with db_cursor(commit=True) as cur:
+                    cur.execute("INSERT INTO messages(conversation_id,sender,content,msg_type,attachments,references_json) VALUES(?,?,?,?,?,?)",
+                                (int(cid), "user", body.content, "standard",
+                                 json.dumps(body.attachments or [], ensure_ascii=False),
+                                 json.dumps(body.references or [], ensure_ascii=False)))
+                    cur.execute("INSERT INTO messages(conversation_id,sender,content,msg_type,attachments,references_json) VALUES(?,?,?,?,?,?)",
+                                (int(cid), "assistant", _reply, "standard", "[]", "[]"))
+            except Exception as exc:
+                print("[graph-chat] message persist failed: " + str(exc))
+            return {"conversation_id": int(cid), "reply": _reply, "user_message": body.content,
+                    "run_id": "", "status": "completed", "ops": [],
+                    "graph_changed": True, "version": _g2.get("version")}
     quote = ("【节点编辑器上下文】graph_uid=" + graph_uid +
              "\n当前图：" + json.dumps(g.get("graph") or {}, ensure_ascii=False)[:6000] +
-             "\n可用工具：graph_get(graph_uid)、graph_patch(graph_uid, ops)、graph_run(graph_uid)。"
-             "修改图优先用 graph_patch，需要执行时用 graph_run。"
-             "简单改图直接 graph_get → graph_patch → 回复，不要建 todo，不要读源码。")
+             "\n本对话的节点图修改由 SASES 的目录感知规划器优先处理。"
+             "这里只做解释、澄清或缺口说明；不要写代码文件、独立 HTML 或源码，也不要声称可调用不存在的 graph_get/graph_patch/graph_run 工具。")
     try:
         from ..services import node_gap_service
         _gaps = node_gap_service.list_open(_sid(user_id), graph_uid, limit=5)
@@ -453,10 +489,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
                 {"id": x.get("id"), "requirement": x.get("requirement") or "",
                  "message": (x.get("message") or "")[:500], "decision": x.get("decision")}
                 for x in _gaps], ensure_ascii=False) +
-                "\n可用 graph_patch 的 gap_decide op 决策："
-                "{op:gap_decide,gap_id,decision,note}；"
-                "decision 取 existing_node/compose_subgraph/request_new_node/defer。"
-                "已有节点时可在同一次 graph_patch 中继续 add_node/connect。")
+                "\n节点图修改由目录感知规划器处理；这里只需解释这些缺口或说明需要补充的能力。")
     except Exception as exc:
         print("[graph-chat] node gap context failed: " + str(exc))
     try:

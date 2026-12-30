@@ -1,8 +1,8 @@
 {
-  "version": "1.25.96",
-  "versionCode": 122,
-  "url": "/static/downloads/sases-1.25.96.apk",
-  "size": 76932619,
-  "sha256": "583E61762CFD3D92CA1A5DBA140F6BA94CF6AA2171C69265920980A288418B07",
-  "notes": "SASES 1.25.96: node editor embedded toolbar restored; published nodes return to Wisdom; build .131."
+  "version": "1.25.97",
+  "versionCode": 123,
+  "url": "/static/downloads/sases-1.25.97.apk",
+  "size": 76934767,
+  "sha256": "1EBDCF216FA69DC2BA22A605DF03AA93B11CCEB736824777F073E5EAA6CDC739",
+  "notes": "SASES 1.25.97: node workflow restore; planner-first graph chat; file/result entries; build .132."
 }
