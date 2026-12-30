@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>云宠战役 · 节点游戏</title>
+  <style>
+    :root{--bg1:#eef9ff;--bg2:#fffaf0;--surface:#ffffff;--text:#173b54;--accent:#38a3d1;--line:#dfeaf2}
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);background:linear-gradient(180deg,var(--bg1),var(--bg2));}
+    body{padding:14px 14px 28px}
+    .gv{max-width:1000px;margin:0 auto}
+    .gv-head{display:flex;align-items:center;gap:10px;padding:4px 4px 14px}
+    .gv-head h1{margin:0;font-size:26px;letter-spacing:.02em}
+    .gv-back{border:1px solid var(--line);background:rgba(255,255,255,.75);color:var(--text);border-radius:12px;padding:7px 11px;cursor:pointer;font-weight:700}
+    .gv-sub{font-size:12px;color:#5d7e91;margin-left:auto}
+    .gv-layout{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+    .gv-panel{background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.95);border-radius:20px;padding:12px;box-shadow:0 10px 26px rgba(44,93,120,.10);display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr));grid-column:1/-1}
+    .gv-character{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:9px;text-align:center;box-shadow:0 5px 14px rgba(44,93,120,.08)}
+    .gv-character img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:13px;background:linear-gradient(180deg,#f0fbff,#fff8e8)}
+    .gv-character b{display:block;margin-top:6px;font-size:12px}
+    .gv-station{background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center;font-weight:800}
+    .gv-station small{display:block;font-size:10px;color:#6b8899;font-weight:600;margin-top:3px}
+    .gv-text{margin:6px 2px;line-height:1.6}
+    .gv-image img{max-width:100%;border-radius:14px;display:block;margin:0 auto}
+    .gv-button{display:block;width:100%;border:0;border-radius:14px;padding:12px;background:var(--accent);color:#fff;font-weight:800;font-size:14px;cursor:pointer}
+    .gv-nav{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+    .gv-nav button{border:1px solid var(--line);background:rgba(255,255,255,.88);color:var(--text);border-radius:14px;padding:9px 14px;font-weight:700;cursor:pointer}
+    .gv-error{max-width:620px;margin:12vh auto;text-align:center;line-height:1.7}
+    body[data-game="1"] .gv-panel{grid-template-columns:repeat(4,minmax(0,1fr))}
+    @media(max-width:560px){
+      body{padding:10px}
+      .gv-layout,.gv-panel{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .gv-head h1{font-size:21px}.gv-sub{display:none}
+    }
+  </style>
+</head>
+<body>
+  <div class="gv">
+    <div class="gv-head">
+      <button class="gv-back" id="gv-back">← 返回</button>
+      <h1 id="gv-title">云宠战役</h1>
+      <div class="gv-sub" id="gv-sub">节点编辑器游戏</div>
+    </div>
+    <div id="gv-root"><div class="gv-error">正在加载节点游戏…</div></div>
+  </div>
+  <script>
+    (function(){
+      const q = new URLSearchParams(location.search);
+      const nodeUid = q.get('node_uid') || '';
+      const root = document.getElementById('gv-root');
+      const titleEl = document.getElementById('gv-title');
+      const subEl = document.getElementById('gv-sub');
+      function el(tag, cls, text){ const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e; }
+      function colorTheme(theme){
+        const c=(theme&&theme.colors)||{};
+        const map={background:'--bg1',surface:'--surface',card:'--surface',text:'--text',accent:'--accent',border:'--line'};
+        Object.keys(map).forEach(function(k){ if(c[k]) document.documentElement.style.setProperty(map[k],c[k]); });
+        if(c.background) document.body.style.background='linear-gradient(180deg,'+c.background+',#fffaf0)';
+        if(c.surface) document.querySelectorAll('.gv-character,.gv-panel').forEach(function(n){n.style.background=c.surface;});
+      }
+      function renderNode(node){
+        if(!node || !node.kind) return null;
+        if(node.kind==='character'){
+          const card=el('div','gv-character');
+          if(node.avatar){ const img=el('img'); img.src=node.avatar; img.alt=node.name||'角色'; img.loading='lazy'; card.appendChild(img); }
+          card.appendChild(el('b','',node.name||'角色'));
+          card.dataset.role='character';
+          card.title='云宠角色节点：只有身份和头像';
+          return card;
+        }
+        if(node.kind==='station'){
+          const card=el('div','gv-station',node.facility_type||'站房');
+          card.appendChild(el('small','','基地站房'));
+          return card;
+        }
+        if(node.kind==='text') return el('div','gv-text',node.text||'');
+        if(node.kind==='image'){
+          const wrap=el('div','gv-image');
+          if(node.path){ const img=el('img'); img.src=node.path; img.alt='游戏图片'; wrap.appendChild(img); }
+          return wrap;
+        }
+        if(node.kind==='button'){
+          const b=el('button','gv-button',node.label||'按钮');
+          b.onclick=function(){ if(node.action && window.SASESGameAction) window.SASESGameAction(node.action); else console.info('game action',node.action||''); };
+          return b;
+        }
+        if(node.kind==='layout' || node.kind==='panel'){
+          const box=el('div',node.kind==='panel'?'gv-panel':'gv-layout');
+          if(node.kind==='layout'){
+            box.style.gridTemplateColumns='repeat('+(Number(node.columns)||4)+',minmax(0,1fr))';
+            if(node.gap) box.style.gap=node.gap+'px';
+          }
+          (node.children||[]).forEach(function(child){ const c=renderNode(child); if(c) box.appendChild(c); });
+          if(node.style && node.style.padding) box.style.padding=node.style.padding;
+          return box;
+        }
+        return null;
+      }
+      function render(game){
+        colorTheme(game.theme);
+        titleEl.textContent=game.title||'云宠战役';
+        subEl.textContent='节点编辑器 · game';
+        root.innerHTML='';
+        const layout=renderNode(game.layout);
+        if(layout) root.appendChild(layout);
+        const nav=(game.nav&&game.nav.items)||[];
+        if(nav.length){
+          const bar=el('div','gv-nav');
+          nav.forEach(function(item){
+            const b=el('button','',item.label||'入口');
+            b.onclick=function(){ if(item.action && window.SASESGameAction) window.SASESGameAction(item.action); };
+            bar.appendChild(b);
+          });
+          root.appendChild(bar);
+        }
+        if(!root.children.length) root.innerHTML='<div class="gv-error">该节点没有可渲染的 game 内容。</div>';
+      }
+      window.SASESGameAction=function(action){
+        if(action==='base' || action==='home'){ location.hash='base'; }
+        else { console.info('SASES game action:', action); }
+      };
+      document.getElementById('gv-back').onclick=function(){
+        if(history.length>1) history.back(); else location.href='/static/app.html';
+      };
+      if(!nodeUid){ root.innerHTML='<div class="gv-error">缺少 node_uid。请从智维空间打开已发布的云宠战役节点。</div>'; return; }
+      fetch('/node-workspace/public-content/'+encodeURIComponent(nodeUid),{headers:{'Accept':'application/json'}})
+        .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+        .then(function(data){
+          const content=data.content||{};
+          if(String(content.type||'')!=='game') throw new Error('该节点不是 game 内容');
+          document.body.dataset.game='1';
+          render(content.game||{});
+        })
+        .catch(function(e){ root.innerHTML='<div class="gv-error">游戏节点加载失败：'+String(e.message||e)+'</div>'; });
+    })();
+  </script>
+</body>
+</html>

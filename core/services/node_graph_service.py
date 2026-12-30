@@ -25,6 +25,28 @@ def _default_node_config(node_type: str) -> dict:
                 "tracks": [{"id": "melody", "instrument": "sine", "notes": []}],
             }
         }
+    if node_type == "si.color.palette":
+        return {"colors": {"background": "#eef9ff", "surface": "#ffffff", "text": "#173b54", "accent": "#38a3d1"}}
+    if node_type == "si.color.value":
+        return {"value": "#38a3d1"}
+    if node_type == "si.color.mix":
+        return {"weight": 0.5}
+    if node_type == "si.game.root":
+        return {"title": "云宠战役"}
+    if node_type == "si.game.layout":
+        return {"direction": "grid", "columns": 4, "gap": 10}
+    if node_type == "si.game.panel":
+        return {}
+    if node_type == "si.game.text":
+        return {"text": "云宠"}
+    if node_type == "si.game.image":
+        return {"path": ""}
+    if node_type == "si.game.button":
+        return {"label": "按钮"}
+    if node_type == "si.game.nav":
+        return {"items": [{"label": "基地", "action": "base"}]}
+    if node_type == "si.game.station":
+        return {"facility_type": "补给站"}
     return {}
 
 
@@ -112,7 +134,7 @@ def _snapshot_current(owner_sases_id, graph_uid, source="", label=""):
 PORT_TYPES = node_spec_service.PORT_TYPES
 
 # These nodes consume an arbitrary number of edges on the same input slot.
-MULTI_INPUT_NODES = {"si.media.audio.concat", "si.media.video.concat", "si.group"}
+MULTI_INPUT_NODES = {"si.media.audio.concat", "si.media.video.concat", "si.group", "si.game.layout", "si.game.panel"}
 
 
 def _port_defs(ntype: str, direction: str) -> list[dict]:

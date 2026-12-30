@@ -450,6 +450,9 @@
 .wisdom-user-node{position:absolute;transform:translate(-50%,-50%);width:48px;text-align:center;pointer-events:auto;cursor:pointer;z-index:4;background:transparent}
 .wisdom-user-node img{width:48px;height:48px;object-fit:contain;border:0;background:transparent;border-radius:0;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
 .wisdom-user-node span{display:block;margin-top:2px;color:#fff;font-size:9px;white-space:nowrap;text-shadow:0 1px 3px #000;overflow:hidden;text-overflow:ellipsis}
+.wisdom-character-node{position:absolute;transform:translate(-50%,-50%);width:62px;text-align:center;pointer-events:auto;cursor:pointer;z-index:5;background:transparent;border:0;padding:0}
+.wisdom-character-node img{width:58px;height:58px;object-fit:contain;border-radius:18px;background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.9);box-shadow:0 5px 16px rgba(0,0,0,.28);filter:drop-shadow(0 2px 4px rgba(0,0,0,.22))}
+.wisdom-character-node span{display:block;margin-top:2px;color:#fff;font-size:9px;white-space:nowrap;text-shadow:0 1px 3px #000;overflow:hidden;text-overflow:ellipsis}
 .wisdom-facility-node,.wisdom-pet-node,.wisdom-demo-node{position:absolute;transform:translate(-50%,-50%);text-align:center;pointer-events:auto;cursor:pointer;z-index:6;color:#fff;font-size:11px;text-shadow:0 1px 3px #000}
 .wisdom-facility-node b,.wisdom-pet-node b{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 2px;border-radius:14px;background:rgba(255,255,255,.9);font-size:26px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .wisdom-pet-node b{border-radius:50%;background:rgba(255,245,220,.95)}
@@ -548,6 +551,7 @@ html,body,#app{background:#0b1020!important}
 .wisdom-map.wisdom-recommend .map-more-tasks,
 .wisdom-map.wisdom-recommend .map-yunchong-node,
 .wisdom-map.wisdom-recommend .map-user,
+.wisdom-map.wisdom-recommend .wisdom-character-node,
 .wisdom-map.wisdom-recommend .wisdom-user-node,
 .wisdom-map.wisdom-recommend .wisdom-facility-node,
 .wisdom-map.wisdom-recommend .wisdom-pet-node,

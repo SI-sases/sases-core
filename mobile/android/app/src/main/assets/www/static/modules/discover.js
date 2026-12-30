@@ -298,12 +298,66 @@ function sceneSlot(kind, key, index, total) {
 function renderWisdomScene(mapData, sceneObjects) {
   sceneViewport();
   renderMapNodes(mapData);
-  // Wisdom nodes are published node assets. scene_objects are editor/3D
-  // projections and must never be rendered directly on the Wisdom map.
+  // Wisdom nodes are published node assets. Only role-library character nodes
+  // use the scene projection as a dedicated Wisdom character layer; other
+  // editor/3D scene objects must not be rendered directly on the map.
+  renderCharacterNodes(sceneObjects);
   renderDemoNodes(mapData);
 }
 
 function closeSceneObjectMenu() { const m = document.getElementById('sceneObjectMenu'); if (m) m.remove(); }
+
+function characterNodeInfo(nodeUid) {
+  const match = /^si\.character\.(\d{2})$/.exec(String(nodeUid || ''));
+  if (!match) return null;
+  const n = parseInt(match[1], 10);
+  if (!n || n > 14) return null;
+  return { id: match[1], name: '云宠角色 ' + match[1], avatar: '/static/assets/wisdom/users/' + n + '.webp' };
+}
+
+function renderCharacterNodes(objects) {
+  const box = document.getElementById('map-scene-container');
+  if (!box) return;
+  box.innerHTML = '';
+  const chars = (objects || []).filter(function (o) {
+    return o && o.visible_in_wisdom && characterNodeInfo(o.node_uid);
+  }).slice(0, 24);
+  chars.forEach(function (o, index) {
+    const info = characterNodeInfo(o.node_uid);
+    const renderEl = function () {
+      const el = document.createElement('button');
+      el.className = 'wisdom-character-node';
+      el.dataset.characterId = info.id;
+      const img = document.createElement('img');
+      img.src = info.avatar;
+      img.alt = info.name;
+      img.loading = 'lazy';
+      const label = document.createElement('span');
+      label.textContent = info.name;
+      el.appendChild(img);
+      el.appendChild(label);
+      el.title = info.name + ' · 角色库节点';
+      el.onclick = function (ev) {
+        ev.stopPropagation();
+        openCharacterNodeCard(o.node_uid);
+      };
+      return el;
+    };
+    sceneMount(box, 'character', o, index, chars.length, { sceneSlot: sceneSlot, render: renderEl });
+  });
+}
+
+function openCharacterNodeCard(nodeUid) {
+  const info = characterNodeInfo(nodeUid);
+  if (!info) return;
+  const html = '<div style="max-width:520px;margin:0 auto;padding:18px;text-align:center;color:#173b54">' +
+    '<img src="' + info.avatar + '" alt="' + info.name + '" style="width:180px;height:180px;object-fit:contain;border-radius:22px;background:linear-gradient(180deg,#eef9ff,#fffaf0);border:1px solid #dfeaf2">' +
+    '<div style="font-size:22px;font-weight:800;margin-top:12px">' + info.name + '</div>' +
+    '<div style="font-size:13px;color:#5d7e91;margin-top:6px">云宠角色库节点 · 只有身份与头像</div>' +
+    '<div style="font-size:12px;color:#6d8b9c;margin-top:10px">角色不设置 C–SSR、属性或种族；这些只属于宠物。</div>' +
+    '</div>';
+  window.openSubpage('云宠角色', html, { showMore: false, returnAction: () => openWisdomMap() });
+}
 
 async function buildContentShareUrl(m) {
   const nodeUid = String((m && m.node_uid) || '');
@@ -554,7 +608,7 @@ function applyWisdomCam(skipClamp) {
 function clampWisdomCam() {
   const canvas = document.getElementById('map-canvas');
   if (!canvas) return;
-  const nodes = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-facility-node, .wisdom-scene-object, .wisdom-manifest-node, .wisdom-pet-node, .map-user'));
+  const nodes = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-facility-node, .wisdom-scene-object, .wisdom-character-node, .wisdom-manifest-node, .wisdom-pet-node, .map-user'));
   if (!nodes.length) return;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   nodes.forEach(function (el) {
@@ -601,7 +655,7 @@ function focusWisdomNode(node, zoom) {
 function resolveWisdomCollisions() {
   const canvas = document.getElementById('map-canvas');
   if (!canvas) return;
-  const all = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-scene-object, .wisdom-facility-node'));
+  const all = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-scene-object, .wisdom-character-node, .wisdom-facility-node'));
   if (!all.length) return;
   const movable = all.filter(function (el) { return !el.classList.contains('wisdom-facility-node') && !el.classList.contains('map-yunchong-node'); });
   const pad = 14;
@@ -632,7 +686,7 @@ function fitWisdomAll() {
   const canvas = document.getElementById('map-canvas');
   const w = document.getElementById('wisdom-world');
   if (!canvas || !w) return;
-  const nodes = Array.from(w.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-facility-node, .wisdom-scene-object, .wisdom-manifest-node, .wisdom-pet-node, .map-user'));
+  const nodes = Array.from(w.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-facility-node, .wisdom-scene-object, .wisdom-character-node, .wisdom-manifest-node, .wisdom-pet-node, .map-user'));
   if (!nodes.length) { wisdomCam = { x: 0, y: 0, k: 1 }; applyWisdomCam(); return; }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   nodes.forEach(function (el) {
@@ -1034,7 +1088,8 @@ async function renderDemoNodes(mapData) {
     });
     const ms = Array.from(byUid.values()).filter(function (m) {
       const kind = String((m && (m.node_kind || m.node_type)) || '').toLowerCase();
-      return kind !== 'task' && !!(m && m.content && Array.isArray(m.content.items) && m.content.items.length);
+      const game = String((m && m.content && m.content.type) || '').toLowerCase() === 'game';
+      return kind !== 'task' && (game || !!(m && m.content && Array.isArray(m.content.items) && m.content.items.length));
     });
     window.__wisdomRefreshPublished = async function () {
       try {
@@ -1047,7 +1102,7 @@ async function renderDemoNodes(mapData) {
         el.className = 'wisdom-manifest-node';
         el.dataset.nodeUid = String(m.node_uid || '');
         const ctype = String((m.content && m.content.type) || 'none').toLowerCase();
-        const typeIcons = { image: '🖼️', video: '🎬', audio: '🎵', '3d': '🧊', document: '📄', text: '📝' };
+        const typeIcons = { image: '🖼️', video: '🎬', audio: '🎵', '3d': '🧊', document: '📄', text: '📝', game: '🎮' };
         const cover = String(m.cover_url || (m.manifest && m.manifest.cover_url) || '');
         const title = String(m.title || m.node_uid || '节点');
         el.innerHTML = '';
@@ -1081,6 +1136,13 @@ async function renderDemoNodes(mapData) {
         if (el.dataset.longpress === '1') { el.dataset.longpress = ''; return; }
         // 同步阶段先开窗口，避免 await 之后 window.open 被浏览器弹窗拦截
         const preWin = window.open('', '_blank');
+        const _ctype = String((m.content && m.content.type) || '').toLowerCase();
+        if (_ctype === 'game') {
+          const gameUrl = '/static/game_view.html?node_uid=' + encodeURIComponent(m.node_uid);
+          if (preWin) { try { preWin.location.href = gameUrl; } catch (eGame) { window.open(gameUrl, '_blank'); } }
+          else { window.open(gameUrl, '_blank'); }
+          return;
+        }
         try {
           const a = await api.getNodeAvailability(m.node_uid);
           if (m.availability === 'remote' || a.source === 'wisdom') {

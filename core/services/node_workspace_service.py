@@ -267,6 +267,39 @@ def latest_run_media(sases_id: str, graph_uid: str) -> list[dict]:
     return _collect_media(results)
 
 
+def latest_run_game(sases_id: str, graph_uid: str) -> dict | None:
+    """Return the game descriptor emitted by the latest successful run."""
+    from core.db import db_cursor
+    try:
+        with db_cursor() as cur:
+            row = cur.execute("SELECT id FROM users WHERE sases_id=?", (sases_id,)).fetchone()
+            if not row:
+                return None
+            if not cur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='node_graph_runs'").fetchone():
+                return None
+            run = cur.execute(
+                "SELECT result_json FROM node_graph_runs WHERE user_id=? AND graph_uid=? AND status='completed' ORDER BY id DESC LIMIT 1",
+                (int(row["id"]), graph_uid)).fetchone()
+    except Exception:
+        return None
+    if not run:
+        return None
+    try:
+        results = json.loads(run["result_json"] or "[]")
+    except Exception:
+        return None
+    for result in results:
+        if not isinstance(result, dict) or result.get("ok") is False:
+            continue
+        payload = result.get("result")
+        if not isinstance(payload, dict):
+            continue
+        final = payload.get("final") if result.get("type") == "si.output" else payload
+        if isinstance(final, dict) and final.get("kind") == "game":
+            return final
+    return None
+
+
 def _content_block(media: list[dict], node_uid: str = "") -> dict:
     """Content metadata for a published manifest (extensible to image/audio)."""
     items = []
@@ -674,7 +707,12 @@ def _publish_graph_impl(sases_id: str, graph_uid: str, graph: dict, name: str = 
     if allowed_callers:
         manifest["allowed_callers"] = [str(item) for item in allowed_callers if str(item).strip()]
     media = latest_run_media(sases_id, graph_uid)
-    manifest["content"] = _content_block(media, node_uid)
+    game = latest_run_game(sases_id, graph_uid)
+    if game:
+        manifest["content"] = {"type": "game", "items": [], "primary": "",
+                               "presentation": "game", "runtime": "game", "game": game}
+    else:
+        manifest["content"] = _content_block(media, node_uid)
     try:
         _save_media_registry(sases_id, graph_uid, media)
     except Exception:
@@ -974,6 +1012,15 @@ def set_cover(sases_id: str, graph_uid: str, cover_url: str) -> dict:
     return {"ok": True, "node_uid": node_uid, "cover_url": signed.get("cover_url", ""), "manifest": signed}
 
 
+def _published_content(m: dict, owner: str, graph_uid: str, reader_sases_id: str) -> dict:
+    """Use a manifest game payload when present; media content otherwise."""
+    raw = m.get("content") if isinstance(m, dict) else None
+    if isinstance(raw, dict) and str(raw.get("type") or "") == "game":
+        return raw
+    node_uid = str((m or {}).get("node_uid") or "")
+    return _signed_content(_content_block(_load_media_registry(owner, graph_uid), node_uid), reader_sases_id, node_uid)
+
+
 def read_content(reader_sases_id: str, node_uid: str, allow_directory: bool = True) -> dict:
     m = get_manifest(node_uid)
     if not m:
@@ -994,12 +1041,12 @@ def read_content(reader_sases_id: str, node_uid: str, allow_directory: bool = Tr
     graph_uid = str(m.get("graph_uid") or "")
     snapshot = _published_snapshot(owner, graph_uid, int(m.get("version") or 1))
     if snapshot:
-        content = _signed_content(_content_block(_load_media_registry(owner, graph_uid), str(m.get("node_uid") or "")), reader_sases_id, str(m.get("node_uid") or ""))
+        content = _published_content(m, owner, graph_uid, reader_sases_id)
         return {"manifest": m, "content": content, "graph": snapshot}
     from core.services import node_graph_service
     g = node_graph_service.get_graph(owner, graph_uid)
     if g:
-        content = _signed_content(_content_block(_load_media_registry(owner, graph_uid), str(m.get("node_uid") or "")), reader_sases_id, str(m.get("node_uid") or ""))
+        content = _published_content(m, owner, graph_uid, reader_sases_id)
         return {"manifest": m, "content": content, "graph": g}
     try:
         import httpx
@@ -1042,7 +1089,7 @@ def read_public_content(node_uid: str) -> dict:
         pass
     owner = str(m.get("owner_sases_id") or "")
     graph_uid = str(m.get("graph_uid") or "")
-    content = _signed_content(_content_block(_load_media_registry(owner, graph_uid), str(m.get("node_uid") or "")), "", str(m.get("node_uid") or ""))
+    content = _published_content(m, owner, graph_uid, "")
     snapshot = _published_snapshot(owner, graph_uid, int(m.get("version") or 1))
     if snapshot:
         return {"manifest": m, "content": content, "graph": snapshot}

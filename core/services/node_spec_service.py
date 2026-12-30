@@ -1,6 +1,8 @@
 """Single source of truth for node port specifications."""
 from __future__ import annotations
 
+from core.services import game_character_library
+
 PORT_TYPES = {
     "si.media.audio.load": {"in": [], "out": ["audio"]},
     "si.media.audio.trim": {"in": ["audio"], "out": ["audio"]},
@@ -46,7 +48,20 @@ PORT_TYPES = {
     "si.capability.run": {"in": ["any"], "out": ["any"]},
     "si.output": {"in": ["any"], "out": []},
     "si.group": {"in": ["any"], "out": ["any"]},
+    "si.color.value": {"in": [], "out": ["color"]},
+    "si.color.palette": {"in": [], "out": ["palette"]},
+    "si.color.mix": {"in": ["color", "color"], "out": ["color"]},
+    "si.game.root": {"in": ["palette", "layout", "nav"], "out": ["game"]},
+    "si.game.layout": {"in": ["any"], "out": ["layout"]},
+    "si.game.panel": {"in": ["any"], "out": ["panel"]},
+    "si.game.text": {"in": [], "out": ["text"]},
+    "si.game.image": {"in": [], "out": ["image"]},
+    "si.game.button": {"in": [], "out": ["button"]},
+    "si.game.nav": {"in": [], "out": ["nav"]},
+    "si.game.station": {"in": [], "out": ["station"]},
 }
+for _character in game_character_library.CHARACTERS:
+    PORT_TYPES[_character["node_uid"]] = {"in": [], "out": ["character"]}
 
 PORTS = {
     uid: {
@@ -79,6 +94,42 @@ PORTS["si.compose.video"] = {
 PORTS["si.capability.run"] = {
     "in": [{"name": "input", "type": "any"}],
     "out": [{"name": "output", "type": "any"}],
+}
+PORTS["si.color.mix"] = {
+    "in": [{"name": "a", "type": "color"}, {"name": "b", "type": "color"}],
+    "out": [{"name": "color", "type": "color"}],
+}
+PORTS["si.color.palette"] = {
+    "in": [],
+    "out": [{"name": "palette", "type": "palette"}],
+}
+PORTS["si.color.value"] = {
+    "in": [],
+    "out": [{"name": "color", "type": "color"}],
+}
+PORTS["si.game.root"] = {
+    "in": [
+        {"name": "theme", "type": "palette"},
+        {"name": "layout", "type": "layout"},
+        {"name": "nav", "type": "nav"},
+    ],
+    "out": [{"name": "game", "type": "game"}],
+}
+PORTS["si.game.layout"] = {
+    "in": [{"name": "children", "type": "any", "multiple": True}],
+    "out": [{"name": "layout", "type": "layout"}],
+}
+PORTS["si.game.panel"] = {
+    "in": [{"name": "children", "type": "any", "multiple": True}],
+    "out": [{"name": "panel", "type": "panel"}],
+}
+PORTS["si.game.nav"] = {
+    "in": [],
+    "out": [{"name": "nav", "type": "nav"}],
+}
+PORTS["si.game.station"] = {
+    "in": [],
+    "out": [{"name": "station", "type": "station"}],
 }
 
 

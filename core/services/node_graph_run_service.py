@@ -14,6 +14,23 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
 
+def _hex_mix(a: str, b: str, weight: float = 0.5) -> str:
+    """Mix two #RRGGBB colors; invalid values fall back to the second color."""
+    try:
+        aa = str(a or "").lstrip("#")
+        bb = str(b or "").lstrip("#")
+        if len(aa) == 3:
+            aa = "".join(ch * 2 for ch in aa)
+        if len(bb) == 3:
+            bb = "".join(ch * 2 for ch in bb)
+        av = [int(aa[i:i + 2], 16) for i in (0, 2, 4)]
+        bv = [int(bb[i:i + 2], 16) for i in (0, 2, 4)]
+        w = max(0.0, min(1.0, float(weight)))
+        return "#" + "".join("%02x" % int(av[i] * (1 - w) + bv[i] * w) for i in range(3))
+    except Exception:
+        return str(b or a or "#38a3d1")
+
+
 def ensure_schema() -> None:
     with db_cursor(commit=True) as cur:
         cur.execute("""
@@ -867,6 +884,108 @@ async def run(user_id: int, owner_sases_id: str, graph_uid: str, dry_run: bool =
                     status = "partial"
                 else:
                     by_id_results[nid] = out
+                continue
+            if ntype.startswith("si.character."):
+                from core.services import game_character_library as _characters
+                item = _characters.get(ntype)
+                if not item:
+                    raise ValueError("unknown character node: " + ntype)
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "character", "id": item["id"], "name": item["name"],
+                                  "avatar": item["avatar"]}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.color.value":
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "color", "value": str(cfg.get("value") or "#38a3d1")}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.color.palette":
+                colors = cfg.get("colors") if isinstance(cfg.get("colors"), dict) else {}
+                if not colors:
+                    colors = {"background": "#eef9ff", "surface": "#ffffff",
+                              "text": "#173b54", "accent": "#38a3d1"}
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "palette", "colors": colors}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.color.mix":
+                up = _upstream_map(nid, edges, by_id_results)
+                av = ((up.get("a") or {}).get("result") or {}).get("value") or cfg.get("a") or "#38a3d1"
+                bv = ((up.get("b") or {}).get("result") or {}).get("value") or cfg.get("b") or "#ffffff"
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "color", "value": _hex_mix(av, bv, cfg.get("weight", 0.5))}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.game.text":
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "text", "text": str(cfg.get("text") or ""),
+                                  "style": cfg.get("style") or {}}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.game.image":
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "image", "path": str(cfg.get("path") or ""),
+                                  "style": cfg.get("style") or {}}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.game.button":
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "button", "label": str(cfg.get("label") or "按钮"),
+                                  "action": str(cfg.get("action") or "")}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.game.nav":
+                items = cfg.get("items") if isinstance(cfg.get("items"), list) else []
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "nav", "items": items}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.game.station":
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "station", "facility_type": str(cfg.get("facility_type") or "补给站")}}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype in ("si.game.layout", "si.game.panel"):
+                children = []
+                for edge in edges:
+                    if str(edge.get("to")) != str(nid):
+                        continue
+                    src = by_id_results.get(edge.get("from"))
+                    if src and src.get("result") is not None:
+                        children.append(src.get("result"))
+                result = {"kind": "layout" if ntype == "si.game.layout" else "panel",
+                          "direction": str(cfg.get("direction") or "grid"),
+                          "columns": int(cfg.get("columns") or 4),
+                          "gap": int(cfg.get("gap") or 10),
+                          "style": cfg.get("style") or {},
+                          "children": children}
+                row = {"id": nid, "type": ntype, "ok": True, "result": result}
+                by_id_results[nid] = row
+                results.append(row)
+                continue
+            if ntype == "si.game.root":
+                up = _upstream_map(nid, edges, by_id_results)
+                theme = ((up.get("theme") or {}).get("result") or
+                         {"kind": "palette", "colors": {"background": "#eef9ff", "surface": "#ffffff",
+                                                       "text": "#173b54", "accent": "#38a3d1"}})
+                layout = ((up.get("layout") or {}).get("result") or
+                          {"kind": "layout", "direction": "grid", "columns": 4, "gap": 10, "children": []})
+                nav = ((up.get("nav") or {}).get("result") or {"kind": "nav", "items": []})
+                row = {"id": nid, "type": ntype, "ok": True,
+                       "result": {"kind": "game", "title": str(cfg.get("title") or "云宠战役"),
+                                  "theme": theme, "layout": layout, "nav": nav}}
+                by_id_results[nid] = row
+                results.append(row)
                 continue
             results.append({"id": nid, "type": ntype, "ok": True, "skipped": True})
     except Exception as exc:

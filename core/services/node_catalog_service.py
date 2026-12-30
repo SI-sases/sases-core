@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 from core.db import db_cursor
+from core.services import game_character_library
 
 OFFICIAL = (
     ("si.yunchong", "云宠战役", "官方云宠节点"),
@@ -62,6 +63,25 @@ OFFICIAL = (
     ("si.capability.run", "能力执行", "能力节点：调用已注册的本地/外部 worker"),
     ("si.output", "最终输出", "最终结果输出节点"),
     ("si.group", "组节点", "内联子图组节点"),
+)
+
+# Game framework nodes.  These are deliberately generic: YunChong is the first
+# game graph, not a hardcoded page.
+OFFICIAL = OFFICIAL + (
+    ("si.color.value", "颜色值", "颜色：十六进制颜色，输出 color"),
+    ("si.color.palette", "主题色板", "颜色：背景/卡片/文字/强调色，输出 palette"),
+    ("si.color.mix", "颜色混合", "颜色：混合两个颜色"),
+    ("si.game.root", "游戏根节点", "游戏：连接主题/布局/导航并产出 game"),
+    ("si.game.layout", "游戏布局", "游戏：排列多个子节点"),
+    ("si.game.panel", "游戏面板", "游戏：卡片/面板容器"),
+    ("si.game.text", "游戏文本", "游戏：文本节点"),
+    ("si.game.image", "游戏图片", "游戏：图片节点"),
+    ("si.game.button", "游戏按钮", "游戏：按钮节点"),
+    ("si.game.nav", "游戏导航", "游戏：底部/侧边导航"),
+    ("si.game.station", "基地站房", "游戏：站房展示节点"),
+) + tuple(
+    (item["node_uid"], item["name"], "云宠角色库：只有身份和头像")
+    for item in game_character_library.CHARACTERS
 )
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 
