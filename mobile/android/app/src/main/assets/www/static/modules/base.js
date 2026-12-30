@@ -245,7 +245,7 @@ export async function openCharacterHall(returnAction) {
       <div><div class="yc-character-kicker">云宠战役</div><div class="yc-character-title">角色大厅</div></div>
       <div class="yc-character-current">${current ? '当前：' + current.name : '未选择'}</div>
     </div>
-    <div class="yc-character-hint">用户选择自己的角色；未选择时显示推荐角色。角色只保留身份与头像，不设置稀有度、属性或种族；这些只属于宠物。</div>
+    <div class="yc-character-hint">用户选择自己的角色；未选择时显示推荐角色。</div>
     <div class="yc-character-grid">${cards || '<div class="subpage-placeholder">暂无角色</div>'}</div>
   </div>`;
   window.openSubpage('角色大厅', contentHtml, { showMore: false, returnAction: returnAction });

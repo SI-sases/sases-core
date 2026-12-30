@@ -121,7 +121,14 @@
         else { console.info('SASES game action:', action); }
       };
       document.getElementById('gv-back').onclick=function(){
-        if(history.length>1) history.back(); else location.href='/static/app.html';
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.focus();
+            window.close();
+            return;
+          }
+        } catch (e) {}
+        location.href='/static/app.html#wisdom';
       };
       if(!nodeUid){ root.innerHTML='<div class="gv-error">缺少 node_uid。请从智维空间打开已发布的云宠战役节点。</div>'; return; }
       fetch('/node-workspace/public-content/'+encodeURIComponent(nodeUid),{headers:{'Accept':'application/json'}})

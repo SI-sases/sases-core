@@ -966,6 +966,17 @@ def init_db():
             )
         """)
 
+        # ========== 安全扫描日志 ==========
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS safety_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                content_preview TEXT,
+                category TEXT,
+                detail TEXT
+            )
+        """)
+
         # ========== 解救任务表（旧表，保留兼容） ==========
         cur.execute("""
             CREATE TABLE IF NOT EXISTS rescue_tasks (

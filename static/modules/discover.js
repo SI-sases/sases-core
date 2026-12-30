@@ -353,7 +353,6 @@ function openCharacterNodeCard(nodeUid) {
     '<img src="' + info.avatar + '" alt="' + info.name + '" style="width:180px;height:180px;object-fit:contain;border-radius:22px;background:linear-gradient(180deg,#eef9ff,#fffaf0);border:1px solid #dfeaf2">' +
     '<div style="font-size:22px;font-weight:800;margin-top:12px">' + info.name + '</div>' +
     '<div style="font-size:13px;color:#5d7e91;margin-top:6px">云宠角色库节点 · 只有身份与头像</div>' +
-    '<div style="font-size:12px;color:#6d8b9c;margin-top:10px">角色不设置 C–SSR、属性或种族；这些只属于宠物。</div>' +
     '</div>';
   window.openSubpage('云宠角色', html, { showMore: false, returnAction: () => openWisdomMap() });
 }
@@ -654,7 +653,9 @@ function focusWisdomNode(node, zoom) {
 function resolveWisdomCollisions() {
   const canvas = document.getElementById('map-canvas');
   if (!canvas) return;
-  const all = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-scene-object, .wisdom-character-node, .wisdom-facility-node'));
+  const all = Array.from(canvas.querySelectorAll('.map-node, .wisdom-user-node, .wisdom-scene-object, .wisdom-character-node, .wisdom-facility-node')).filter(function (el) {
+    return el.offsetParent !== null && el.offsetWidth > 0 && el.offsetHeight > 0;
+  });
   if (!all.length) return;
   const movable = all.filter(function (el) { return !el.classList.contains('wisdom-facility-node') && !el.classList.contains('map-yunchong-node'); });
   const pad = 14;
@@ -915,6 +916,7 @@ function bindWisdomMapEvents() {
         tasks.sort((a, c) => Number(a.distance_meters || 0) - Number(c.distance_meters || 0));
       }
       renderMapNodes({ tasks: isRecommend ? [] : tasks });
+      if (!isRecommend) renderCharacterNodes();
       resolveWisdomCollisions();
     };
   });
