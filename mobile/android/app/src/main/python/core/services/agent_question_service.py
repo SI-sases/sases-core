@@ -99,7 +99,17 @@ def get(question_id):
     with db_cursor() as cur:
         cur.execute("SELECT * FROM agent_questions WHERE id=?", (int(question_id),))
         row = cur.fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        data = dict(row)
+        for src, dst in (("options_json", "options"), ("questions_json", "questions")):
+            try:
+                data[dst] = json.loads(data.get(src) or "[]")
+            except Exception:
+                data[dst] = []
+        data["allow_input"] = bool(data.get("allow_input", 1))
+        data["multi_select"] = bool(data.get("multi_select", 0))
+        return data
 
 
 def pending(conversation_id):

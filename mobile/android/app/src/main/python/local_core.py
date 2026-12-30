@@ -126,6 +126,19 @@ def _ensure_run_schema():
         """)
 
 
+def _create_local_chat_run(cid, goal, budget_tokens):
+    from core.db import db_cursor
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "INSERT INTO supervisor_runs(user_id, conversation_id, supervisor_id, goal, status, "
+            "current_round, max_rounds, history, task_type, budget_tokens, role, depth, created_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (int(_local_user), int(cid), "sases_assistant", str(goal or ""), "running",
+             0, 1, "[]", "chat", int(budget_tokens or 0), "main", 0, _now()),
+        )
+        return int(cur.lastrowid)
+
+
 def init(db_path):
     global _ngs, _scene, _catalog, _geometry, _jobs, _artifacts, _image
     global _user_service, _conversations, _local_user, _local_conv, _auth, _security, _chat, _wisdom, _workspace, _music, _wisdom_snapshot
@@ -2512,18 +2525,40 @@ def chat_reply(conversation_id, content, agent_id="", create_if_missing=True, at
                         _agent_goal = str(content or "") + "\n\n" + _att_ctx
                 except Exception:
                     pass
+            _budget = int(os.environ.get("SASES_MOBILE_AGENT_BUDGET", "200000") or 200000)
+            _run_id = _create_local_chat_run(cid, _agent_goal, _budget)
             _result = asyncio.run(agent_loop.run(
                 _local_user, cid, _agent_goal,
                 max_steps=int(os.environ.get("SASES_MOBILE_AGENT_STEPS", "16") or 16),
-                budget_tokens=int(os.environ.get("SASES_MOBILE_AGENT_BUDGET", "200000") or 200000),
+                budget_tokens=_budget,
+                run_id=_run_id,
                 multi_agent=False,
             ))
+            _status = str((_result or {}).get("status") or "")
+            if _status == "awaiting_user" and (_result or {}).get("question_id"):
+                _qid = int(_result.get("question_id"))
+                _q = {}
+                try:
+                    from core.services import agent_question_service
+                    _q = agent_question_service.get(_qid) or {}
+                except Exception:
+                    _q = {}
+                return {"conversation_id": cid, "assistant_reply": "",
+                        "mode": "offline_agent_loop", "agent_status": "awaiting_user",
+                        "awaiting_user": True, "question_id": _qid, "run_id": _run_id,
+                        "question": str(_result.get("question") or _q.get("question") or ""),
+                        "options": _q.get("options") or [],
+                        "allow_input": bool(_q.get("allow_input", True)),
+                        "multi_select": bool(_q.get("multi_select", False)),
+                        "questions": _q.get("questions") or [],
+                        "model_called": True}
             _reply = str((_result or {}).get("content") or "").strip()
             if _reply:
                 add_message(cid, "assistant", _reply)
                 return {"conversation_id": cid, "assistant_reply": _reply,
                         "mode": "offline_agent_loop",
-                        "agent_status": str((_result or {}).get("status") or ""),
+                        "agent_status": _status,
+                        "run_id": _run_id,
                         "model_called": True}
             _err = ("本地 agent_loop 未返回可交付内容。\n"
                     "原因：执行链返回空结果。\n"

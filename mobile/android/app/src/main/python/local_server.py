@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import io
 import json
@@ -1523,6 +1524,33 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = _json_body(self)
         if _proxy_hz_account(self, "POST", path, parsed, body):
+            return
+        if path.startswith("/agent/questions/") and path.endswith("/answer"):
+            try:
+                _qid = int(path.split("/")[3])
+                from core.services import agent_question_service as _aqs
+                _q = _aqs.get(_qid)
+                if not _q:
+                    _send_json(self, 404, {"detail": "question not found"})
+                    return
+                if _q.get("status") != "pending":
+                    _send_json(self, 400, {"detail": "question already answered"})
+                    return
+                _answer = str(body.get("answer") or "")
+                _aqs.answer(_qid, _answer)
+                if _q.get("run_id") and _q.get("tool_call_id"):
+                    from core.services import execution_gateway
+                    _res = asyncio.run(execution_gateway.resume_after_ask(
+                        _q["run_id"], _q["tool_call_id"], _answer))
+                    _content = str((_res or {}).get("content") or "")
+                    if _content:
+                        _CORE.add_message(int(_q["conversation_id"]), "assistant", _content)
+                    _send_json(self, 200, {"status": "ok", "resumed": True,
+                                           "assistant_reply": _content})
+                else:
+                    _send_json(self, 200, {"status": "ok", "resumed": False})
+            except Exception as exc:
+                _send_json(self, 400, {"error": str(exc)[:300]})
             return
         if path in ("/upload/file", "/upload/image"):
             try:
