@@ -137,7 +137,7 @@ def node_catalog(args: dict[str, Any]) -> dict[str, Any]:
         descriptions = {str(uid): str(desc) for uid, _title, desc in OFFICIAL}
         owner = str(args.get("owner_sases_id") or "").strip()
         query = str(args.get("query") or "").strip().lower()
-        limit = max(1, min(int(args.get("limit") or 80), 200))
+        limit = max(1, min(int(args.get("limit") or 24), 200))
         nodes = node_catalog_service.list_nodes(owner)
         out = []
         for n in nodes:

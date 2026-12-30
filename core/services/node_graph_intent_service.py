@@ -33,10 +33,14 @@ connect 必须带 from, to，并使用可用节点 ports 中的 from_port/to_por
 - 对不需要外部文件、可以用合法默认参数生成内容的节点（例如音乐乐谱与合成），必须生成实际可运行的默认配置，不要写“需要填写/待配置”等占位文本。
 - 音乐乐谱示例：si.music.score.config.score 必须是对象 {"tempo":120,"tracks":[{"instrument":"sine","notes":[{"pitch":69,"start":0,"duration":1,"velocity":0.8}]}]}，不能是字符串或空对象。si.music.synth 接收 score 输入，输出 audio。
 - 节点端口以 catalog 的 ports 为准；不要使用节点不存在的端口。
+- 服务端只提供相关节点的详细端口；若需要的节点在下方索引中但不在详细候选，先只返回 {"ops": [], "need_nodes": ["关键词"]}，服务端会补充该节点详情后重新调用。不要猜测未提供端口的节点配置。
+- 可用节点总数可能持续增长；不要要求把所有节点全文塞进上下文。
 
 用户需求：{request}
 当前图：{graph}
-可用节点：{catalog}
+可用节点（详细候选）：{catalog}
+全部节点索引（node_type=标题）：
+{catalog_index}
 可用能力（只能使用这些 id 作为 si.capability.run.config.capability_id）：
 {capabilities}
 """
@@ -54,13 +58,101 @@ def _extract_json(text: str) -> dict:
     return json.loads(m.group(0))
 
 
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
+_WORD_RE = re.compile(r"[a-zA-Z0-9_]{2,}")
+_STOP_TERMS = {"当前", "这个", "一个", "请把", "帮我", "可以", "需要", "使用", "节点", "一下", "以及", "然后", "如果", "的时"}
+_NODE_ALIASES = {
+    "ppt": ("pptx", "文档", "docx", "演示"),
+    "幻灯片": ("pptx", "文档", "演示"),
+    "剪辑": ("视频", "裁剪", "拼接", "转码", "音频"),
+    "混音": ("mux", "音频", "video"),
+    "配乐": ("音乐", "music", "audio"),
+    "角色": ("character", "云宠角色"),
+    "站房": ("station", "基地站房"),
+    "主题": ("palette", "颜色", "色板"),
+    "音乐": ("music", "音频", "game.audio"),
+}
+_BASE_NODE_TYPES = (
+    "si.output", "si.color.palette", "si.game.root", "si.game.layout",
+    "si.game.text", "si.game.audio",
+)
+
+
+def _query_terms(text: str) -> set[str]:
+    s = str(text or "").lower()
+    terms = set(_WORD_RE.findall(s))
+    for seq in _CJK_RE.findall(s):
+        if len(seq) <= 8:
+            terms.add(seq)
+        for i in range(max(0, len(seq) - 1)):
+            terms.add(seq[i:i + 2])
+    for key, aliases in _NODE_ALIASES.items():
+        if key in s:
+            terms.update(aliases)
+    return {t for t in terms if t and t not in _STOP_TERMS}
+
+
+def _node_score(node: dict, terms: set[str], raw_query: str) -> int:
+    uid = str(node.get("node_type") or "").lower()
+    title = str(node.get("title") or "").lower()
+    desc = str(node.get("description") or "").lower()
+    score = 0
+    for term in terms:
+        if term in title:
+            score += 7
+        elif term in desc:
+            score += 4
+        elif term in uid:
+            score += 3
+    if raw_query and raw_query.lower() in (title + " " + desc + " " + uid):
+        score += 10
+    return score
+
+
+def _select_nodes(allowed: list[dict], request: str, graph: dict, limit: int = 28,
+                  extra_terms: list[str] | None = None) -> list[dict]:
+    """Bounded planner context: current-graph types + base tools + retrieved nodes."""
+    query = (str(request or "") + " " + " ".join(str(x) for x in (extra_terms or []))).strip()
+    terms = _query_terms(query)
+    current = []
+    for n in (graph or {}).get("nodes") or []:
+        uid = str((n or {}).get("node_type") or "")
+        if uid and uid not in current:
+            current.append(uid)
+    by_uid = {str(n.get("node_type")): n for n in allowed}
+    selected: list[dict] = []
+    seen: set[str] = set()
+
+    def add(node: dict | None) -> None:
+        if not node:
+            return
+        uid = str(node.get("node_type") or "")
+        if uid and uid not in seen and len(selected) < limit:
+            selected.append(node)
+            seen.add(uid)
+
+    for uid in current[:10]:
+        add(by_uid.get(uid))
+    for uid in _BASE_NODE_TYPES:
+        add(by_uid.get(uid))
+    ranked = sorted(allowed, key=lambda n: (_node_score(n, terms, query), str(n.get("title") or "")), reverse=True)
+    for node in ranked:
+        add(node)
+        if len(selected) >= limit:
+            break
+    return selected
+
+
 async def propose(user_id: int, owner_sases_id: str, graph_uid: str, request: str, attachments: list | None = None, references: list | None = None, agent_id: str = "") -> dict:
     g = node_graph_service.get_graph(owner_sases_id, graph_uid)
     if not g:
         raise KeyError("graph not found")
     catalog = node_catalog_service.list_nodes(owner_sases_id)
     from core.services import node_spec_service
+    from core.services.node_catalog_service import OFFICIAL
+    _descriptions = {str(uid): str(desc) for uid, _title, desc in OFFICIAL}
     allowed = [{"node_type": n["node_uid"], "title": n.get("title", ""), "scope": n.get("scope", ""),
+                "description": _descriptions.get(str(n["node_uid"]), n.get("description") or ""),
                 "ports": node_spec_service.ports_for(str(n["node_uid"])),
                 "config_fields": n.get("config_fields") or []} for n in catalog]
     extra = ""
@@ -91,15 +183,23 @@ async def propose(user_id: int, owner_sases_id: str, graph_uid: str, request: st
     caps = capability_service.list_capabilities()
     cap_list = [{"id": c.get("id"), "title": c.get("title"), "inputs": c.get("inputs") or [],
                  "params": c.get("params") or []} for c in caps]
-    prompt = (PROMPT.replace("{request}", (request + extra)[:12000])
-              .replace("{graph}", json.dumps(g.get("graph") or {}, ensure_ascii=False)[:12000])
-              .replace("{catalog}", json.dumps(allowed, ensure_ascii=False)[:8000])
-              .replace("{capabilities}", json.dumps(cap_list, ensure_ascii=False)[:6000]))
+    selected = _select_nodes(allowed, request, g.get("graph") or {}, limit=28)
+    catalog_index = "; ".join(
+        str(n.get("node_type") or "") + "=" + str(n.get("title") or "") for n in allowed)
+
+    def _planner_prompt(nodes: list[dict]) -> str:
+        return (PROMPT.replace("{request}", (request + extra)[:12000])
+                .replace("{graph}", json.dumps(g.get("graph") or {}, ensure_ascii=False)[:12000])
+                .replace("{catalog}", json.dumps(nodes, ensure_ascii=False))
+                .replace("{catalog_index}", catalog_index)
+                .replace("{capabilities}", json.dumps(cap_list, ensure_ascii=False)[:6000]))
+
     last_exc = None
     data = None
     usage = {}
     text = ""
-    for _attempt in range(2):
+    for _attempt in range(3):
+        prompt = _planner_prompt(selected)
         try:
             if agent_id:
                 text = await chat_service.call_agent_chat(user_id, str(agent_id), prompt)
@@ -111,13 +211,24 @@ async def propose(user_id: int, owner_sases_id: str, graph_uid: str, request: st
                 else:
                     text, usage = result, {}
             data = _extract_json(text)
-            if isinstance(data.get("ops"), list):
-                break
-            raise ValueError("missing ops")
         except Exception as exc:
             last_exc = exc
-            if _attempt == 0:
+            if _attempt < 2:
                 await asyncio.sleep(0.6)
+            continue
+        need_nodes = data.get("need_nodes")
+        ops_now = data.get("ops")
+        if isinstance(need_nodes, list) and need_nodes and (not isinstance(ops_now, list) or not ops_now):
+            terms = [str(x).strip() for x in need_nodes[:8] if str(x).strip()]
+            selected = _select_nodes(allowed, request, g.get("graph") or {}, limit=28, extra_terms=terms)
+            if _attempt < 2:
+                await asyncio.sleep(0.2)
+                continue
+        if isinstance(ops_now, list):
+            break
+        last_exc = ValueError("missing ops")
+        if _attempt < 2:
+            await asyncio.sleep(0.6)
     if data is None or not isinstance(data.get("ops"), list):
         raise last_exc or ValueError("model did not return ops")
     ops = data.get("ops")
