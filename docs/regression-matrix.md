@@ -181,3 +181,5 @@ REGRESSION_OK
 | R-123 | SASES agent 工具动态加载 | 真实 agent 回归 | PASS | 初始 23 个工具 schema；search_tools 后下一轮 34 个；真实任务完成 |
 | R-124 | agent_compact 去掉无用工具 schema | 代码/运行回归 | PASS | tool_choice=none 的压缩调用不再附带 56 个工具 schema |
 | R-125 | commander 工具清单按需化 | 代码/工具回归 | PASS | 56 个工具/3957 字符缩为 19 个/1308 字符；允许搜索扩展 |
+| R-126 | 节点编辑器聊天进度流 | 真实浏览器/SSE | PASS | /chat/main/stream 返回 status/result；Playwright Edge 捕获 SSE 200、进度条显示、无 pageerror；1.25.101/HZ .139 |
+| R-127 | 节点编辑器聊天进度流客户端 | 前端回归 | PASS | transport 支持 SSE，404/405 同步回退；聊天面板显示进度；交互仍走 planner-first；1.25.101/HZ .139 |

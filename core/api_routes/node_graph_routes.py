@@ -628,6 +628,31 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
         raise HTTPException(status_code=502, detail="主 AGI 暂时不可用：" + (str(exc) or type(exc).__name__)) from exc
 
 
+@router.post("/{graph_uid}/chat/main/stream")
+async def graph_chat_main_stream(graph_uid: str, body: GraphChatBody, user_id: int = Depends(_user)):
+    """DSH-style progress wrapper around the planner-first node graph chat."""
+    def _sse(obj):
+        return "data: " + json.dumps(obj, ensure_ascii=False) + "\n\n"
+
+    async def _events():
+        yield _sse({"type": "status", "stage": "planning",
+                    "text": "正在读取节点图、节点能力与失败诊断…"})
+        try:
+            result = await graph_chat_main(graph_uid, body, user_id)
+        except HTTPException as exc:
+            yield _sse({"type": "error", "error": str(exc.detail)[:500]})
+            return
+        except Exception as exc:
+            yield _sse({"type": "error", "error": (str(exc) or type(exc).__name__)[:500]})
+            return
+        yield _sse({"type": "status", "stage": "finalizing", "text": "正在整理节点图修改…"})
+        yield _sse({"type": "result", "data": result})
+
+    return StreamingResponse(
+        _events(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 class NodeGapDecisionBody(BaseModel):
     decision: str
     note: str = ""
