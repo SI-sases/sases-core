@@ -123,6 +123,10 @@
       document.getElementById('gv-back').onclick=function(){
         try {
           if (window.opener && !window.opener.closed) {
+            var openerLoc = window.opener.location;
+            if (!(openerLoc.pathname.endsWith('/static/app.html') && openerLoc.hash === '#wisdom')) {
+              openerLoc.href = '/static/app.html#wisdom';
+            }
             window.opener.focus();
             window.close();
             return;

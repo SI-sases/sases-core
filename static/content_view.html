@@ -629,8 +629,18 @@ document.getElementById('cv-share').onclick = async function () {
 };
 
 document.getElementById('cv-close').onclick = function () {
-  if (window.opener) window.close();
-  else history.back();
+  try {
+    if (window.opener && !window.opener.closed) {
+      var openerLoc = window.opener.location;
+      if (!(openerLoc.pathname.endsWith('/static/app.html') && openerLoc.hash === '#wisdom')) {
+        openerLoc.href = '/static/app.html#wisdom';
+      }
+      window.opener.focus();
+      window.close();
+      return;
+    }
+  } catch (e) {}
+  location.href = '/static/app.html#wisdom';
 };
 boot();
 </script>

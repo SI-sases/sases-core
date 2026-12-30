@@ -955,7 +955,7 @@ function openWisdomAddNode() {
       el.onclick = function () {
         if (el.dataset.add === 'editor') {
           
-          window.openSubpage('节点编辑器', '<div class="embedded-editor"><iframe class="node-editor-frame" id="node-editor-frame" src="/static/node_editor.html?embed=1&v=20261221" title="节点编辑器"></iframe><div class="embedded-editor-bar"><div class="embedded-editor-capsules"><button data-embed="agi">✨ AGI</button><button data-embed="nodes">＋ 节点</button><button data-embed="run">▶ 运行</button></div><input id="embedded-editor-cmd" placeholder="直接说你要做什么"><button id="embedded-editor-send">发送</button></div></div>', { fullscreen: true, showMore: false, replacePrevious: true, returnAction: () => openWisdomMap() });
+          window.openSubpage('节点编辑器', '<div class="embedded-editor"><iframe class="node-editor-frame" id="node-editor-frame" src="/static/node_editor.html?embed=1&v=20261231-embed-header" title="节点编辑器"></iframe><div class="embedded-editor-bar"><div class="embedded-editor-capsules"><button data-embed="agi">✨ AGI</button><button data-embed="nodes">＋ 节点</button><button data-embed="run">▶ 运行</button></div><input id="embedded-editor-cmd" placeholder="直接说你要做什么"><button id="embedded-editor-send">发送</button></div></div>', { fullscreen: true, showMore: false, replacePrevious: true, returnAction: () => openWisdomMap() });
           setTimeout(function () {
             const send = document.getElementById('embedded-editor-send');
             const input = document.getElementById('embedded-editor-cmd');
@@ -1142,19 +1142,15 @@ async function renderDemoNodes(mapData) {
         e.stopPropagation();
         if (consumeLongpress(el)) return;
         if (el.dataset.longpress === '1') { el.dataset.longpress = ''; return; }
-        // 同步阶段先开窗口，避免 await 之后 window.open 被浏览器弹窗拦截
-        const preWin = window.open('', '_blank');
         const _ctype = String((m.content && m.content.type) || '').toLowerCase();
         if (_ctype === 'game') {
           const gameUrl = '/static/game_view.html?node_uid=' + encodeURIComponent(m.node_uid);
-          if (preWin) { try { preWin.location.href = gameUrl; } catch (eGame) { window.open(gameUrl, '_blank'); } }
-          else { window.open(gameUrl, '_blank'); }
+          location.href = gameUrl;
           return;
         }
         try {
           const a = await api.getNodeAvailability(m.node_uid);
           if (m.availability === 'remote' || a.source === 'wisdom') {
-            if (preWin) { try { preWin.close(); } catch (e2) {} }
             if (!confirm('调用远程节点 ' + String(m.title || m.node_uid) + ' ？')) return;
             const inv = await api.invokeNode(m.node_uid, {});
             if (!inv || !inv.ok) { alert('远程调用创建失败'); return; }
@@ -1173,7 +1169,7 @@ async function renderDemoNodes(mapData) {
             }
             return;
           }
-          if (!a.online) { if (preWin) { try { preWin.close(); } catch (e3) {} } alert('节点离线，暂时无法打开'); return; }
+          if (!a.online) { alert('节点离线，暂时无法打开'); return; }
           const _meSid = localStorage.getItem('sases_sas_id') || sessionStorage.getItem('sases_sas_id') || '';
           const _price = Number(m.price || 0);
           if (_price > 0 && String(m.owner_sases_id || '') !== _meSid) {
@@ -1181,7 +1177,6 @@ async function renderDemoNodes(mapData) {
             try { _ents = (await api.getNodeEntitlements()).entitlements || []; } catch (e6) {}
             const _owned = _ents.some(function (x) { return String(x.node_uid) === String(m.node_uid); });
             if (!_owned) {
-              if (preWin) { try { preWin.close(); } catch (e7) {} }
               if (confirm('该节点需要购买授权（' + _price + ' 积分）。是否打开节点市场？')) {
                 try { openNodeMarket(); } catch (e8) {}
               }
@@ -1189,9 +1184,8 @@ async function renderDemoNodes(mapData) {
             }
           }
           const url = '/static/content_view.html?node_uid=' + encodeURIComponent(m.node_uid);
-          if (preWin) { try { preWin.location.href = url; } catch (e4) { window.open(url, '_blank'); } }
-          else { window.open(url, '_blank'); }
-        } catch (err) { if (preWin) { try { preWin.close(); } catch (e5) {} } alert('节点调用失败：' + String(err && err.message || err)); }
+          location.href = url;
+        } catch (err) { alert('节点调用失败：' + String(err && err.message || err)); }
       };
     });
   } catch (e) {}
