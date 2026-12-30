@@ -145,7 +145,12 @@
       },
       body: JSON.stringify({ answer: text })
     }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.resumed) restore(); else fallbackSend();
+      if (j && j.resumed) {
+        restore();
+        if (j.assistant_reply) {
+          try { window.dispatchEvent(new CustomEvent('sases_answer_final', { detail: { content: j.assistant_reply } })); } catch (e) {}
+        }
+      } else fallbackSend();
     }).catch(function () { fallbackSend(); });
   }
 

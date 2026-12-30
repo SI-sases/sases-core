@@ -1077,6 +1077,9 @@ async function _sendMessageInner() {
     } catch (e) {}
 
     updateMessageStatus(tempId, 'sent');
+    if (data.question_id) {
+      try { window.dispatchEvent(new CustomEvent('sases_ask_user', { detail: data })); } catch (e) {}
+    }
     if (data.background) {
       appendMessage('assistant', t('chat.bg_task_submitted').replace('{run}', data.run_id), 'AI', null, new Date().toISOString(), false, chatState);
       return;
@@ -1888,3 +1891,9 @@ export function initChat() {
     });
   }
 }
+
+window.addEventListener('sases_answer_final', function (e) {
+  var c = (e && e.detail && e.detail.content) || '';
+  if (!c) return;
+  try { appendMessage('assistant', c, 'AI', null, new Date().toISOString(), false, chatState); } catch (err) {}
+});
