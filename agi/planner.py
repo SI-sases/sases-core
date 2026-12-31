@@ -26,6 +26,74 @@ def _registry_tools(registry) -> list[dict]:
     return [{"id": t.id, "description": t.description, "risk": t.risk} for t in registry.for_profile("main")]
 
 
+_PLANNER_BASELINE_IDS = frozenset({
+    "fs", "document.read", "node", "task", "shell.run", "test.run", "support",
+    "platform.policy", "web.fetch", "web.search", "subagent", "office.write",
+    "verify.run", "node.catalog", "node.gaps", "artifact.present",
+    "browser.open", "browser.snapshot", "browser.act",
+})
+
+
+def _rank_tools(goal: str, tools: list[dict], limit: int = 26) -> list[dict]:
+    """Send a bounded baseline + goal-relevant tool schema set to the planner.
+
+    The full registry is still validated by ``_normalize`` and is available as
+    the explicit retry path in ``plan``.  A small baseline keeps common file,
+    node, test and support plans working even when their wording does not
+    overlap the goal text.
+    """
+    items = list(tools or [])
+    limit = max(0, int(limit))
+    if len(items) <= limit:
+        return items
+    try:
+        from types import SimpleNamespace
+
+        from core.services.tool_selector import _score, _terms
+
+        terms = _terms(goal)
+        query = str(goal or "")
+        wrappers = [
+            SimpleNamespace(module_id=str(t.get("id") or ""), name=str(t.get("id") or ""),
+                            description=str(t.get("description") or ""), aliases=[])
+            for t in items
+        ]
+        scores = {str(t.get("id") or ""): _score(w, terms, query)
+                  for t, w in zip(items, wrappers)}
+        ranked = sorted(items, key=lambda t: (scores.get(str(t.get("id") or ""), 0),
+                                              str(t.get("id") or "")), reverse=True)
+        chosen = [t for t in ranked if str(t.get("id") or "") in _PLANNER_BASELINE_IDS]
+        for tool in ranked:
+            if len(chosen) >= limit:
+                break
+            if tool not in chosen and scores.get(str(tool.get("id") or ""), 0) > 0:
+                chosen.append(tool)
+        for tool in ranked:
+            if len(chosen) >= limit:
+                break
+            if tool not in chosen:
+                chosen.append(tool)
+        return chosen[:limit]
+    except Exception:
+        return items
+
+
+def _planner_prompt(goal: str, tools: list[dict], max_steps: int) -> str:
+    return (
+        "You are the SASES main AGI planner. Return JSON only: "
+        '{"steps":[{"tool":"tool.id","args":{}}]}. '
+        "Use only the provided tools. Do not invent tools. Max steps: %d.\n"
+        "Browser rules: browser.open navigates to a URL; browser.snapshot only reads the current page; "
+        "if the goal asks to click/fill/upload, include the matching browser action after reading the page; "
+        "never stop at snapshot when the goal explicitly asks for a click or form action; "
+        "for browser/URL goals never use mobile.* tools.\n"
+        "Remote access rule: if the goal says SSH is unreachable while an authenticated "
+        "browser/cloud-console session is available, use browser.* tools to diagnose and "
+        "operate the console; do not plan shell ssh in that case.\n"
+        "Goal: %s\nTools: %s" % (max_steps, goal, json.dumps(tools, ensure_ascii=False))
+    )
+
+
 def _fallback(goal: str) -> dict:
     low = (goal or "").lower()
     key = "readme" if any(w in low for w in ("readme", "文件", "调查")) else (
@@ -55,43 +123,49 @@ def plan(goal: str, registry, base_url: str = "http://127.0.0.1:8001",
         base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
         model_name = os.environ.get("MODEL_NAME", "deepseek-chat")
         client = OpenAI(api_key=api_key, base_url=base_url)
-        prompt = (
-            "You are the SASES main AGI planner. Return JSON only: "
-            '{"steps":[{"tool":"tool.id","args":{}}]}. '
-            "Use only the provided tools. Do not invent tools. Max steps: %d.\n"
-            "Browser rules: browser.open navigates to a URL; browser.snapshot only reads the current page; "
-            "if the goal asks to click/fill/upload, include the matching browser action after reading the page; "
-            "never stop at snapshot when the goal explicitly asks for a click or form action; "
-            "for browser/URL goals never use mobile.* tools.\n"
-            "Remote access rule: if the goal says SSH is unreachable while an authenticated "
-            "browser/cloud-console session is available, use browser.* tools to diagnose and "
-            "operate the console; do not plan shell ssh in that case.\n"
-            "Goal: %s\nTools: %s" % (max_steps, goal, json.dumps(_registry_tools(registry), ensure_ascii=False))
-        )
-        resp = client.chat.completions.create(
-            model=model_name,
-            messages=[{"role": "system", "content": "Return JSON only."},
-                      {"role": "user", "content": prompt}],
-            temperature=0,
-            max_tokens=500,
-            timeout=20,
-        )
-        text = (resp.choices[0].message.content or "").strip()
-        if text.startswith("```"):
-            text = text.strip("`").replace("json\n", "", 1).strip()
-        data = json.loads(text)
+        all_tools = _registry_tools(registry)
+        selected = _rank_tools(goal, all_tools, 26)
+
+        def ask(tools: list[dict]) -> dict:
+            resp = client.chat.completions.create(
+                model=model_name,
+                messages=[{"role": "system", "content": "Return JSON only."},
+                          {"role": "user", "content": _planner_prompt(goal, tools, max_steps)}],
+                temperature=0,
+                max_tokens=500,
+                timeout=20,
+            )
+            text = (resp.choices[0].message.content or "").strip()
+            if text.startswith("```"):
+                text = text.strip("`").replace("json\n", "", 1).strip()
+            return json.loads(text)
+
+        data = ask(selected)
+        used_tools = selected
         steps = data.get("steps") if isinstance(data, dict) else []
+        if not steps and len(selected) < len(all_tools):
+            # A bounded schema set can omit a niche tool.  Retry once with the
+            # full registry rather than silently losing the planner's ability
+            # to act, while normal requests never pay the full prompt cost.
+            data = ask(all_tools)
+            used_tools = all_tools
+            steps = data.get("steps") if isinstance(data, dict) else []
         if not steps:
             result = _fallback(goal)
             result["error"] = "planner returned no steps; fallback used"
             result["steps"] = _normalize(result["steps"], goal, base_url, registry, max_steps)
+            result["steps"] = _normalize_browser_args(result["steps"])
+            result["steps"] = _prefer_browser_tools(result["steps"], goal)
+            result["steps"] = _ensure_browser_open(result["steps"], goal, registry, max_steps)
+            result["steps"] = _ensure_browser_click(result["steps"], goal, registry, max_steps)
             return result
         steps = _normalize(steps, goal, base_url, registry, max_steps)
         steps = _normalize_browser_args(steps)
         steps = _prefer_browser_tools(steps, goal)
         steps = _ensure_browser_open(steps, goal, registry, max_steps)
         steps = _ensure_browser_click(steps, goal, registry, max_steps)
-        return {"ok": True, "mode": "llm", "steps": steps}
+        return {"ok": True, "mode": "llm", "steps": steps,
+                "tools_available": len(all_tools), "tools_injected": len(used_tools)}
     except Exception as exc:  # noqa: BLE001 - fallback is intentional
         result = _fallback(goal)
         result["steps"] = _normalize(result["steps"], goal, base_url, registry, max_steps)
