@@ -17,7 +17,7 @@ from jose import jwt, JWTError
 
 from ..auth_service import SECRET_KEY
 from ..db import db_cursor
-from ..services import node_graph_service, node_graph_intent_service, node_graph_run_service, node_chat_service, media_service
+from ..services import node_graph_service, node_graph_intent_service, node_graph_context_service, node_graph_run_service, node_chat_service, media_service
 
 router = APIRouter(prefix="/node-graphs", tags=["node-graphs"])
 security = HTTPBearer()
@@ -506,7 +506,8 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
                     "run_id": "", "status": "completed", "ops": applied_ops,
                     "graph_changed": True, "version": _g2.get("version")}
     quote = ("【节点编辑器上下文】graph_uid=" + graph_uid +
-             "\n当前图：" + json.dumps(g.get("graph") or {}, ensure_ascii=False)[:6000] +
+             "\n当前图：" + node_graph_context_service.build(
+                 g.get("graph") or {}, text=body.content, max_chars=6000) +
              "\n本对话的节点图修改由 SASES 的目录感知规划器优先处理。"
              "这里只做解释、澄清或缺口说明；不要写代码文件、独立 HTML 或源码，也不要声称可调用不存在的 graph_get/graph_patch/graph_run 工具。"
              "\n只读发现工具：node.catalog（实时节点类型/端口/配置）、node.gaps（当前图开放缺口）。")

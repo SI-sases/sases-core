@@ -24,7 +24,7 @@ _GROUPS = [
 def _tool_map() -> Dict[str, Any]:
     try:
         from ..harness_runtime import harness_runtime
-        return {t.module_id: t for t in harness_runtime.list_tools()}
+        return {t.module_id: t for t in harness_runtime.list_all_tools()}
     except Exception as e:
         print("[capsule] 读取工具失败: " + str(e))
         return {}
@@ -102,6 +102,24 @@ def list_capsules(user_id: int) -> Dict[str, Any]:
     if sk["items"]:
         groups.append({"id": "skill", "label": "技能", "risk": "read",
                        "default_on": False, "items": sk["items"]})
+
+    # Extension tools stay discoverable in the capsule panel but are not
+    # selected by default and never enter the core prompt implicitly.
+    seen_ids = {item["id"] for group in groups for item in group.get("items", [])}
+    ext_items = []
+    for tid, tool in sorted(tools.items()):
+        if tid in seen_ids or getattr(tool, "tier", "extension") == "core":
+            continue
+        ext_items.append({
+            "id": tid,
+            "label": tool.name or tid,
+            "type": "tool",
+            "risk": "extension",
+            "desc": (tool.description or "")[:120],
+        })
+    if ext_items:
+        groups.append({"id": "extension", "label": "扩展工具（按需）",
+                       "risk": "extension", "default_on": False, "items": ext_items})
 
     return {"groups": groups,
             "count": sum(len(g["items"]) for g in groups),

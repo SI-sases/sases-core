@@ -309,7 +309,7 @@ def catalog() -> Dict[str, Any]:
     seen = set()
     try:
         from core.harness_runtime import harness_runtime
-        for t in harness_runtime.list_tools():
+        for t in harness_runtime.list_all_tools():
             if t.module_id in seen:
                 continue
             seen.add(t.module_id)

@@ -29,3 +29,23 @@ def test_mcp_entries_are_bounded_by_relevance():
     assert len(selected) == 1
     assert selected[0]["name"] == "mcp.1.calculator"
     assert len(select_mcp_entries("", entries, limit=2)) == 2
+
+
+def test_auxiliary_tool_catalogs_include_extensions():
+    from core.services import capsule_service
+    from core.tool_install_service import catalog
+
+    installed = catalog()
+    assert any(item["id"] == "answer" for item in installed["tools"])
+
+    capsules = capsule_service.list_capsules(900028)
+    extension = next(group for group in capsules["groups"] if group["id"] == "extension")
+    assert extension["default_on"] is False
+    assert any(item["id"] == "answer" for item in extension["items"])
+
+
+def test_supervisor_decider_uses_full_tool_pool():
+    import inspect
+    from core.services.supervisor import decider
+
+    assert "list_all_tools" in inspect.getsource(decider.decide_next_step)

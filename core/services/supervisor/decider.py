@@ -421,7 +421,7 @@ async def decide_next_step(run_id):
         history_text += '  结果：' + (h.get('exec') or '')[:300] + chr(10)
     try:
         from ... import harness_runtime as _hr
-        _tools = _hr.harness_runtime.list_tools()
+        _tools = _hr.harness_runtime.list_all_tools()
         _names = ' / '.join([getattr(t, 'module_id', '') for t in _tools if getattr(t, 'module_id', '')])
         _tool_line = '可用工具：' + _names
     except Exception:

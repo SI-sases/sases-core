@@ -5,7 +5,7 @@ import asyncio
 import json
 import re
 
-from core.services import chat_service, node_catalog_service, node_graph_service, image_ocr_service, capability_service
+from core.services import chat_service, node_catalog_service, node_graph_service, node_graph_context_service, image_ocr_service, capability_service
 from .file_reference_service import reference_instruction, normalize_file_references
 
 PROMPT = """你是 SASES 节点编辑器的白盒图规划器。
@@ -189,7 +189,8 @@ async def propose(user_id: int, owner_sases_id: str, graph_uid: str, request: st
 
     def _planner_prompt(nodes: list[dict]) -> str:
         return (PROMPT.replace("{request}", (request + extra)[:12000])
-                .replace("{graph}", json.dumps(g.get("graph") or {}, ensure_ascii=False)[:12000])
+                .replace("{graph}", node_graph_context_service.build(
+                    g.get("graph") or {}, text=request, max_chars=12000))
                 .replace("{catalog}", json.dumps(nodes, ensure_ascii=False))
                 .replace("{catalog_index}", catalog_index)
                 .replace("{capabilities}", json.dumps(cap_list, ensure_ascii=False)[:6000]))
