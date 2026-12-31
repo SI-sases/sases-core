@@ -105,6 +105,9 @@
         if (evt.type === 'status') {
           emit(opts, { type: 'status', data: evt });
         }
+        if (evt.type === 'trace') {
+          emit(opts, { type: 'trace', data: evt });
+        }
         if (evt.type === 'result') {
           finalResult = evt.data;
           hasFinal = true;

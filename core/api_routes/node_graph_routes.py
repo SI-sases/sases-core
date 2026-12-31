@@ -451,6 +451,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             cur.execute("UPDATE node_graphs SET conversation_id=? WHERE graph_uid=?", (int(cid), graph_uid))
     _migrate_node_chat(int(cid), graph_uid, _sid(user_id))
     before_version = g.get("version")
+    applied_ops = []
     _planner_text = body.content
     try:
         _ref_ids = [str(r.get("id") or "") for r in (body.references or [])
@@ -481,6 +482,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             _g2 = None
             print("[graph-chat] planner apply failed: " + str(exc))
         if _g2 is not None:
+            applied_ops = list(_ops)
             try:
                 node_chat_service.add(_sid(user_id), graph_uid, "user", body.content,
                                       body.attachments or [], body.references or [])
@@ -501,7 +503,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             except Exception as exc:
                 print("[graph-chat] message persist failed: " + str(exc))
             return {"conversation_id": int(cid), "reply": _reply, "user_message": body.content,
-                    "run_id": "", "status": "completed", "ops": [],
+                    "run_id": "", "status": "completed", "ops": applied_ops,
                     "graph_changed": True, "version": _g2.get("version")}
     quote = ("【节点编辑器上下文】graph_uid=" + graph_uid +
              "\n当前图：" + json.dumps(g.get("graph") or {}, ensure_ascii=False)[:6000] +
@@ -592,6 +594,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
                                  "x": 800, "y": 200, "z": 0, "config": {}},
                                 {"op": "connect", "from": _nid, "to": _oid, "from_port": "out", "to_port": "any"}]
                     node_graph_service.apply_patch(_sid(user_id), graph_uid, int(g2.get("version") or 1), ops)
+                    applied_ops = list(ops)
                     changed = True
                     reply = "已更新图，点击运行执行。"
                     status = "completed"
@@ -611,6 +614,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
                 try:
                     if ops:
                         node_graph_service.apply_patch(_sid(user_id), graph_uid, int(g2.get("version") or 1), ops)
+                        applied_ops = list(ops)
                         changed = True
                         reply = "已更新图，点击运行执行。"
                         status = "completed"
@@ -621,7 +625,7 @@ async def graph_chat_main(graph_uid: str, body: GraphChatBody, user_id: int = De
             status = "completed"
         return {"conversation_id": int(cid), "reply": reply or "主 AGI 暂无回复",
                 "user_message": res.get("user_message") or body.content,
-                "run_id": res.get("run_id") or "", "status": status, "ops": [],
+                "run_id": res.get("run_id") or "", "status": status, "ops": applied_ops,
                 "graph_changed": changed, "version": g2.get("version")}
     except Exception as exc:
         import traceback; print("[graph-chat] " + traceback.format_exc())
@@ -635,6 +639,7 @@ async def graph_chat_main_stream(graph_uid: str, body: GraphChatBody, user_id: i
         return "data: " + json.dumps(obj, ensure_ascii=False) + "\n\n"
 
     async def _events():
+        started = time.perf_counter()
         yield _sse({"type": "status", "stage": "planning",
                     "text": "正在读取节点图、节点能力与失败诊断…"})
         try:
@@ -645,7 +650,15 @@ async def graph_chat_main_stream(graph_uid: str, body: GraphChatBody, user_id: i
         except Exception as exc:
             yield _sse({"type": "error", "error": (str(exc) or type(exc).__name__)[:500]})
             return
+        ops = result.get("ops") or []
+        if ops:
+            yield _sse({"type": "status", "stage": "applied",
+                        "text": "已应用 %d 个节点图修改…" % len(ops)})
         yield _sse({"type": "status", "stage": "finalizing", "text": "正在整理节点图修改…"})
+        yield _sse({"type": "trace", "stage": "result", "ops": len(ops),
+                    "graph_changed": bool(result.get("graph_changed")),
+                    "version": result.get("version"), "status": result.get("status"),
+                    "elapsed_ms": int((time.perf_counter() - started) * 1000)})
         yield _sse({"type": "result", "data": result})
 
     return StreamingResponse(
