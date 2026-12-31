@@ -1,8 +1,8 @@
 {
-  "version": "1.25.103",
-  "versionCode": 129,
-  "url": "/static/downloads/sases-1.25.103.apk",
+  "version": "1.25.104",
+  "versionCode": 130,
+  "url": "https://118-31-74-70.sslip.io/static/downloads/sases-1.25.104.apk",
   "size": 76921871,
-  "sha256": "601E3AA058BE5B8636C49B5DF1970B4971765AB21C4352A356BEA296E638A0DE",
-  "notes": "SASES 1.25.103: account model/credit sync; main AGI contract; build .141."
+  "sha256": "8ad3559c1ebcafdd28f52b1852a87d88b1a31e20faef1ae15a607e2352f4b0d5",
+  "notes": "SASES 1.25.104: account model deletion tombstones; HZ .143"
 }

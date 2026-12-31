@@ -14,6 +14,39 @@ PROVIDER_CAPABILITIES = {
 }
 
 DEFAULT_CAPABILITIES = {'supports_vision': False, 'supports_image_edit': False, 'supports_video': False}
+_ENV_MODEL_NAME = "启动器配置"
+
+
+def _ensure_account_tombstone_table(cur) -> None:
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS account_model_tombstones (
+            user_id INTEGER NOT NULL,
+            model_id TEXT NOT NULL,
+            deleted_at INTEGER NOT NULL,
+            PRIMARY KEY (user_id, model_id)
+        )"""
+    )
+
+
+def _record_account_tombstone(cur, user_id: int, model_id: str) -> None:
+    _ensure_account_tombstone_table(cur)
+    cur.execute(
+        "INSERT OR REPLACE INTO account_model_tombstones(user_id,model_id,deleted_at) "
+        "VALUES(?,?,CAST(strftime('%s','now') AS INTEGER))",
+        (int(user_id), str(model_id)),
+    )
+
+
+def list_account_deletions(user_id: int) -> list[dict]:
+    with db_cursor() as cur:
+        _ensure_account_tombstone_table(cur)
+        rows = cur.execute(
+            "SELECT model_id,deleted_at FROM account_model_tombstones "
+            "WHERE user_id=? ORDER BY deleted_at,model_id",
+            (int(user_id),),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
 
 def generate_model_id(prefix: str) -> str:
     alphabet = string.ascii_lowercase + string.digits
@@ -124,10 +157,12 @@ def get_model_refs(user_id: int, model_id: str):
 def delete_model(user_id: int, model_id: str):
     """删除模型配置（级联清理会话/群/好友引用）。"""
     with db_cursor(commit=True) as cur:
-        cur.execute("SELECT id FROM model_configs WHERE id=? AND user_id=?", (model_id, user_id))
+        cur.execute("SELECT id,model_type,name FROM model_configs WHERE id=? AND user_id=?", (model_id, user_id))
         row = cur.fetchone()
         if not row:
             return {"status": "ok", "deleted": False}
+        if str(row["model_type"] or "") == "api" and str(row["name"] or "") != _ENV_MODEL_NAME:
+            _record_account_tombstone(cur, int(user_id), str(model_id))
         cur.execute("DELETE FROM messages WHERE conversation_id IN (SELECT id FROM conversations WHERE agent_id=?)", (model_id,))
         cur.execute("DELETE FROM conversations WHERE agent_id=?", (model_id,))
         for table, col in (("group_members", "agent_id"), ("group_resource_pool", "agent_id"),

@@ -39,21 +39,26 @@ def _local_api_models(user_id: int) -> list[dict]:
     return out
 
 
-def _push_models(user_id: int, hub_token: str, hub_base: str) -> int:
+def _push_models(user_id: int, hub_token: str, hub_base: str) -> tuple[int, int]:
+    from core.services import model_service
+
     models = _local_api_models(user_id)
-    if not models:
-        return 0
+    deleted = [row["model_id"] for row in model_service.list_account_deletions(user_id)]
+    if not models and not deleted:
+        return 0, 0
     response = httpx.post(
         hub_base.rstrip("/") + "/models/account/import",
         headers={"Authorization": "Bearer " + hub_token},
-        json={"models": models}, trust_env=False, timeout=20,
+        json={"models": models, "deleted": deleted}, trust_env=False, timeout=20,
     )
     if response.status_code != 200:
         raise RuntimeError("HZ model import -> " + str(response.status_code))
-    return int(response.json().get("imported") or 0)
+    return int(response.json().get("imported") or 0), len(deleted)
 
 
-def _pull_models(user_id: int, hub_token: str, hub_base: str) -> int:
+def _pull_models(user_id: int, hub_token: str, hub_base: str) -> tuple[int, int]:
+    from core.services import model_service
+
     response = httpx.get(
         hub_base.rstrip("/") + "/models/account/export",
         headers={"Authorization": "Bearer " + hub_token},
@@ -61,7 +66,16 @@ def _pull_models(user_id: int, hub_token: str, hub_base: str) -> int:
     )
     if response.status_code != 200:
         raise RuntimeError("HZ model export -> " + str(response.status_code))
-    models = response.json().get("models") or []
+    payload = response.json()
+    models = payload.get("models") or []
+    deleted = payload.get("deleted") or []
+    deleted_applied = 0
+    for item in deleted:
+        mid = str(item.get("model_id") if isinstance(item, dict) else item or "").strip()
+        if not mid:
+            continue
+        if model_service.delete_model(int(user_id), mid).get("deleted"):
+            deleted_applied += 1
     imported = 0
     with db_cursor(commit=True) as cur:
         for raw in models:
@@ -102,15 +116,18 @@ def _pull_models(user_id: int, hub_token: str, hub_base: str) -> int:
                     (mid, int(user_id), name, provider, encrypted, node_url, model_name, caps),
                 )
             imported += 1
-    return imported
+    return imported, deleted_applied
 
 
 def sync_account_models(local_user_id: int, hub_token: str, hub_base: str) -> dict:
-    """Push local API models, then pull HZ's account models."""
-    result: dict[str, Any] = {"pushed": 0, "pulled": 0, "ok": False}
+    """Push local API models and deletions, then pull HZ's account state."""
+    result: dict[str, Any] = {"pushed": 0, "pulled": 0, "deleted_pushed": 0,
+                              "deleted_pulled": 0, "ok": False}
     try:
-        result["pushed"] = _push_models(int(local_user_id), hub_token, hub_base)
-        result["pulled"] = _pull_models(int(local_user_id), hub_token, hub_base)
+        result["pushed"], result["deleted_pushed"] = _push_models(
+            int(local_user_id), hub_token, hub_base)
+        result["pulled"], result["deleted_pulled"] = _pull_models(
+            int(local_user_id), hub_token, hub_base)
         result["ok"] = True
     except Exception as exc:
         result["error"] = (str(exc) or type(exc).__name__)[:300]

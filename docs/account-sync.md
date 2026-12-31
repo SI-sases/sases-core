@@ -12,12 +12,13 @@ HZ 是账号权威：
 
 账号级模型同步通道：
 
-- HZ：`GET /models/account/export`、`POST /models/account/import`，仅当前登录账号可见。
+- HZ：`GET /models/account/export`（模型 + `deleted` 墓碑）、`POST /models/account/import`（模型 + 删除墓碑），仅当前登录账号可见。
 - 桌面本地：`hub_sync_service` 的 HZ 登录/监听循环触发 `account_model_sync.sync_account_models`。
 - 手机本地：`local_core` 的 HZ 同步循环触发同一模块。
 - 自动生成的 `启动器配置` 不参与同步，避免各端重复。
 - API 模型 Key：HZ 账号级保存；HZ/桌面使用版本化 Fernet `v2:`，旧 base64 仍可读取；手机本地继续使用本机 Keystore。手机/桌面仍直接从本机调用模型。
 - 模型 ID 保留，便于同一模型在多个设备保持身份；同 ID 属于他人账号时拒绝覆盖。
+- 删除传播：一端删除 API 模型时记录 `account_model_tombstones`，同步时推给 HZ，HZ 再导出给其他设备；HZ import 不会让墓碑模型被旧设备重新推回。墓碑只记录模型 ID，不保存 Key。
 
 ## 触发时机
 
@@ -27,7 +28,7 @@ HZ 是账号权威：
 
 ## 已知边界
 
-- 模型删除暂不传播（避免误删其他设备刚创建的模型，需要后续 tombstone/operation 队列）。
+- 墓碑是永久删除标记；重新创建模型会生成新的模型 ID，不会恢复旧 ID。
 - 本地离线积分动作不会自动写入 HZ 账本；账号显示仍以 HZ 为准。若需要本地消费也扣 HZ 账本，需要单独做冻结/结算/设备授权，不能简单覆盖余额。
 - 离线时显示最近一次 HZ 缓存；无缓存时回退本地只读状态。
 - 不改变模型本地调用、API Key 本机可用、HZ 不代调用模型的产品边界。

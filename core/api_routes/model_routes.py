@@ -108,16 +108,23 @@ async def list_models(user_id: int = Depends(get_current_user)):
 
 class AccountModelsBody(BaseModel):
     models: list = []
+    deleted: list = []
 
 
 @router.get("/account/export")
 async def account_model_export(user_id: int = Depends(get_current_user)):
-    return {"models": model_service.export_account_models(user_id)}
+    return {
+        "models": model_service.export_account_models(user_id),
+        "deleted": model_service.list_account_deletions(user_id),
+    }
 
 
 @router.post("/account/import")
 async def account_model_import(body: AccountModelsBody, user_id: int = Depends(get_current_user)):
-    return model_service.import_account_models(user_id, body.models)
+    deleted = model_service.import_account_deletions(user_id, body.deleted)
+    result = model_service.import_account_models(user_id, body.models)
+    result["deleted"] = deleted
+    return result
 
 
 @router.patch("/{model_id}/share")
